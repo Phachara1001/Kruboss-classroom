@@ -246,9 +246,10 @@ export const courses = [
         id: "สัปดาห์ที่ 5",
         weekNumber: 5,
         name: "การแยกสาขาในการทำงาน (Branching)",
-        isOpen: false,
+        desc: "ทำความรู้จัก Git Branch และตัวชี้ HEAD, การสร้างและสลับสาขาด้วย git branch / git checkout / git checkout -b, โมเดลการทำงานเป็นทีมแบบ Git Flow (main, develop, feature, release, hotfix) และการดูกราฟทุกสาขาด้วย git log --oneline --graph --all",
+        isOpen: true,
         progress: 0,
-        status: "ยังไม่เริ่ม",
+        status: "เปิดให้เรียน",
         image: "bg-blue-700",
       },
       {

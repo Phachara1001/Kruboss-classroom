@@ -123,8 +123,14 @@ export const courseAssignments = {
     },
     {
       id: "asm-5",
+      week: 5,
+      title: "ใบงานที่ 5: ปฏิบัติการแยกสาขาการทำงาน (Git Branching) และการควบคุม HEAD ใน VS Code",
+      maxScore: 10,
+    },
+    {
+      id: "asm-10",
       week: 10,
-      title: "ใบงานที่ 5: การสร้างและจัดการ Docker Container",
+      title: "ใบงานที่ 10: การสร้างและจัดการ Docker Container",
       maxScore: 10,
     },
   ],

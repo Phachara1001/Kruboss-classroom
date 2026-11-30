@@ -82,6 +82,11 @@ const router = createRouter({
           component: () => import('../views/platform/Week4View.vue')
         },
         {
+          path: 'course/21901-2012/week/5',
+          name: 'platform-week5',
+          component: () => import('../views/platform/Week5View.vue')
+        },
+        {
           path: 'course/31901-2012/week/1',
           name: 'data-analysis-week1',
           component: () => import('../views/analysis/Week1View.vue')
@@ -208,6 +213,11 @@ const router = createRouter({
           path: 'arcade',
           name: 'arcade',
           component: () => import('../views/ArcadeView.vue')
+        },
+        {
+          path: 'pixel-lab',
+          name: 'pixel-lab',
+          component: () => import('../views/PixelLabView.vue')
         },
         {
           path: 'assignments-management',

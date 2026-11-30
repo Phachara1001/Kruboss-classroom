@@ -2583,6 +2583,168 @@ export const allCourseQuizzes = {
         "explanation": "คำสั่ง 'git clone <url>' ใช้คัดลอก Repository ทางไกล (Remote Repository) พร้อมประวัติการ Commit ทั้งหมดลงมาเป็น Local Repository ในเครื่องของเราทันที",
         "createdAt": "2026-03-01T00:00:00.000Z"
       }
+    ],
+    "5": [
+      {
+        "id": "21901-2012-w5-q1",
+        "courseId": "21901-2012",
+        "week": 5,
+        "type": "choice",
+        "question": "สาเหตุสำคัญที่สุดที่นักพัฒนาซอฟต์แวร์ต้องแยก Branch ออกจาก main ก่อนสร้างฟีเจอร์ใหม่หรือทดสอบแก้บั๊กคือข้อใด?",
+        "options": [
+          { "id": "a", "text": "เพื่อลดขนาดไฟล์ทั้งหมดในฮาร์ดดิสก์ให้เล็กลงกว่าครึ่ง", "isCorrect": false },
+          { "id": "b", "text": "เพื่อรักษาโค้ดหลักบน main ให้เสถียรพร้อมใช้งานเสมอ ไม่พังตามงานทดลอง", "isCorrect": true },
+          { "id": "c", "text": "เพราะ Git อนุญาตให้สร้างได้เพียง 1 ไฟล์ต่อ 1 Branch เท่านั้น", "isCorrect": false },
+          { "id": "d", "text": "เพื่อบังคับให้คอมพิวเตอร์เชื่อมต่ออินเทอร์เน็ตได้เร็วขึ้น", "isCorrect": false }
+        ],
+        "score": 1,
+        "explanation": "การแตก Branch เปรียบเสมือนการแยกห้องทดลองคู่ขนาน ทำให้ลองผิดลองถูกได้เต็มที่โดยที่โค้ดหลักบน main ยังปลอดภัย",
+        "createdAt": "2026-11-30T00:00:00.000Z"
+      },
+      {
+        "id": "21901-2012-w5-q2",
+        "courseId": "21901-2012",
+        "week": 5,
+        "type": "choice",
+        "question": "ในสถาปัตยกรรมภายในของ Git แท้จริงแล้ว 'Branch' คืออะไร?",
+        "options": [
+          { "id": "a", "text": "การคัดลอกโฟลเดอร์โปรเจกต์ทั้งก้อนไปสร้างโฟลเดอร์ใหม่ซ้อนกันทุกครั้ง", "isCorrect": false },
+          { "id": "b", "text": "ไฟล์บีบอัด .zip ที่เก็บสำเนาภาพหน้าจอของโปรแกรมไว้", "isCorrect": false },
+          { "id": "c", "text": "ตัวชี้ (Pointer) ขนาดเล็กที่ชี้ไปยังรหัส Commit ล่าสุดของสายการทำงานนั้น", "isCorrect": true },
+          { "id": "d", "text": "บัญชีผู้ใช้งานส่วนตัวของหัวหน้าทีมบน GitHub", "isCorrect": false }
+        ],
+        "score": 1,
+        "explanation": "Git Branch เป็นเพียงตัวชี้ขนาดประมาณ 41 ไบต์ที่เก็บ Commit Hash ของปลายสายงาน ทำให้การสร้างและสลับ Branch รวดเร็วมาก",
+        "createdAt": "2026-11-30T00:00:00.000Z"
+      },
+      {
+        "id": "21901-2012-w5-q3",
+        "courseId": "21901-2012",
+        "week": 5,
+        "type": "choice",
+        "question": "สัญลักษณ์พิเศษชื่อ 'HEAD' ที่ปรากฏคู่กับชื่อสาขาในผลลัพธ์คำสั่ง git log มีหน้าที่ใด?",
+        "options": [
+          { "id": "a", "text": "บอกตำแหน่ง Branch หรือ Commit ปัจจุบันที่ผู้พัฒนากำลังทำงานอยู่", "isCorrect": true },
+          { "id": "b", "text": "ระบุชื่อบรรทัดแรกสุดของไฟล์ README.md ในโปรเจกต์", "isCorrect": false },
+          { "id": "c", "text": "ทำหน้าที่ลบรหัส Commit เก่าสุดทิ้งโดยอัตโนมัติทุกวัน", "isCorrect": false },
+          { "id": "d", "text": "แสดงชื่อสาขาหลักที่ตั้งค่าห้ามแก้ไขตลอดกาล", "isCorrect": false }
+        ],
+        "score": 1,
+        "explanation": "HEAD คือตัวชี้หลักของระบบ Git ที่ระบุว่าขณะนี้ Working Directory ของเราตรงกับ Branch หรือ Commit ใด",
+        "createdAt": "2026-11-30T00:00:00.000Z"
+      },
+      {
+        "id": "21901-2012-w5-q4",
+        "courseId": "21901-2012",
+        "week": 5,
+        "type": "choice",
+        "question": "คำสั่งข้อใดใช้ 'สร้าง Branch ใหม่ชื่อ feature/register พร้อมสลับเข้าไปทำงานทันที' ในคำสั่งเดียว?",
+        "options": [
+          { "id": "a", "text": "git branch -f feature/register", "isCorrect": false },
+          { "id": "b", "text": "git checkout feature/register", "isCorrect": false },
+          { "id": "c", "text": "git create feature/register", "isCorrect": false },
+          { "id": "d", "text": "git checkout -b feature/register", "isCorrect": true }
+        ],
+        "score": 1,
+        "explanation": "git checkout -b <branch-name> (-b มาจาก branch) ใช้สร้างสาขาใหม่แล้วสลับตัวชี้ HEAD เข้าไปทำงานทันที",
+        "createdAt": "2026-11-30T00:00:00.000Z"
+      },
+      {
+        "id": "21901-2012-w5-q5",
+        "courseId": "21901-2012",
+        "week": 5,
+        "type": "choice",
+        "question": "หากพิมพ์คำสั่ง 'git branch' โดยไม่ใส่ชื่อสาขาต่อท้าย และเห็นเครื่องหมายดอกจัน (*) อยู่หน้าสาขาใด หมายความว่าอย่างไร?",
+        "options": [
+          { "id": "a", "text": "สาขานั้นเกิดข้อผิดพลาด Error ต้องรีบสั่งลบทิ้งทันที", "isCorrect": false },
+          { "id": "b", "text": "สาขานั้นคือสาขาที่ HEAD กำลังชี้อยู่และเรากำลังทำงานอยู่บนสาขานั้น", "isCorrect": true },
+          { "id": "c", "text": "สาขานั้นถูกอัปโหลดขึ้นสู่เซิร์ฟเวอร์ GitHub เรียบร้อยแล้ว", "isCorrect": false },
+          { "id": "d", "text": "สาขานั้นมีขนาดไฟล์ใหญ่ที่สุดในโปรเจกต์", "isCorrect": false }
+        ],
+        "score": 1,
+        "explanation": "เครื่องหมาย * สีเขียวหน้าชื่อสาขาแสดงว่าตัวชี้ HEAD กำลังเปิดทำงานอยู่บนสาขานั้น",
+        "createdAt": "2026-11-30T00:00:00.000Z"
+      },
+      {
+        "id": "21901-2012-w5-q6",
+        "courseId": "21901-2012",
+        "week": 5,
+        "type": "choice",
+        "question": "นักศึกษาสร้างไฟล์ hero.html แล้ว Commit บนสาขา feature/hero จากนั้นสั่ง 'git checkout main' เหตุใดไฟล์ hero.html จึงหายไปจาก VS Code?",
+        "options": [
+          { "id": "a", "text": "โปรแกรม VS Code ลบไฟล์ออกถาวรไม่สามารถกู้คืนได้", "isCorrect": false },
+          { "id": "b", "text": "ไฟล์อยู่ใน Working Directory ชั่วคราวและถูกซ่อนโดยระบบปฏิบัติการ", "isCorrect": false },
+          { "id": "c", "text": "Git สลับไฟล์ในโฟลเดอร์ให้ตรงกับสถานะของสาขา main ที่ยังไม่มี hero.html", "isCorrect": true },
+          { "id": "d", "text": "เพราะคำสั่ง git checkout จะสั่งล้างไฟล์ .html ทั้งหมดอัตโนมัติ", "isCorrect": false }
+        ],
+        "score": 1,
+        "explanation": "ไฟล์ถูกเก็บไว้อย่างปลอดภัยในประวัติของ feature/hero เมื่อรัน git checkout feature/hero ไฟล์จะกลับมาทันที",
+        "createdAt": "2026-11-30T00:00:00.000Z"
+      },
+      {
+        "id": "21901-2012-w5-q7",
+        "courseId": "21901-2012",
+        "week": 5,
+        "type": "choice",
+        "question": "ตามแนวคิด Git Flow เมื่อระบบใช้งานจริงเกิดบั๊กฉุกเฉินบนสาขา main (Production) นักพัฒนาควรสร้างสาขาประเภทใดเพื่อแก้ไขเร่งด่วน?",
+        "options": [
+          { "id": "a", "text": "docs/emergency-readme แตกออกจาก feature", "isCorrect": false },
+          { "id": "b", "text": "hotfix/... โดยแตกออกจาก main (master) โดยตรง", "isCorrect": true },
+          { "id": "c", "text": "release/v0.1 โดยแก้ไขลงบน main ตรงๆ ทันที", "isCorrect": false },
+          { "id": "d", "text": "feature/bugfix โดยลบสาขา develop ทิ้งก่อน", "isCorrect": false }
+        ],
+        "score": 1,
+        "explanation": "ใน Git Flow สาขา hotfix จะถูกแตกออกจาก main/master โดยตรงเพื่อแก้บั๊กเร่งด่วนบนระบบจริง แล้วค่อยรวมกลับทั้ง main และ develop",
+        "createdAt": "2026-11-30T00:00:00.000Z"
+      },
+      {
+        "id": "21901-2012-w5-q8",
+        "courseId": "21901-2012",
+        "week": 5,
+        "type": "choice",
+        "question": "ในโมเดล Git Flow สาขาใดทำหน้าที่เป็นศูนย์กลางสำหรับรวบรวมฟีเจอร์ต่างๆ จากสมาชิกในทีมเพื่อพัฒนาและทดสอบก่อนขึ้นเวอร์ชันจริง?",
+        "options": [
+          { "id": "a", "text": "develop", "isCorrect": true },
+          { "id": "b", "text": "hotfix", "isCorrect": false },
+          { "id": "c", "text": "gitignore", "isCorrect": false },
+          { "id": "d", "text": "origin/main", "isCorrect": false }
+        ],
+        "score": 1,
+        "explanation": "Git Flow ใช้สาขา develop เป็นสายกลางสำหรับรวบรวมและทดสอบฟีเจอร์ย่อยต่างๆ ก่อนส่งต่อไปยัง release และ main",
+        "createdAt": "2026-11-30T00:00:00.000Z"
+      },
+      {
+        "id": "21901-2012-w5-q9",
+        "courseId": "21901-2012",
+        "week": 5,
+        "type": "choice",
+        "question": "ข้อใดตั้งชื่อ Branch ตามมาตรฐานทีมพัฒนาซอฟต์แวร์ (Prefix + Kebab-case) ได้ถูกต้องและปลอดภัยที่สุด?",
+        "options": [
+          { "id": "a", "text": "เพิ่มหน้า Login ใหม่ล่าสุด!", "isCorrect": false },
+          { "id": "b", "text": "feature/login page v2", "isCorrect": false },
+          { "id": "c", "text": "feature/login-validation", "isCorrect": true },
+          { "id": "d", "text": "my work 01/11/2026", "isCorrect": false }
+        ],
+        "score": 1,
+        "explanation": "ชื่อ Branch ควรหลีกเลี่ยงเว้นวรรคและอักขระพิเศษ โดยใช้คำนำหน้า (feature/, fix/) ตามด้วยตัวพิมพ์เล็กคั่นด้วยขีดกลาง",
+        "createdAt": "2026-11-30T00:00:00.000Z"
+      },
+      {
+        "id": "21901-2012-w5-q10",
+        "courseId": "21901-2012",
+        "week": 5,
+        "type": "choice",
+        "question": "หากต้องการเปลี่ยนชื่อ Branch ปัจจุบันจาก 'featuer/shop' (พิมพ์ผิด) เป็น 'feature/shop' ต้องใช้คำสั่งใด?",
+        "options": [
+          { "id": "a", "text": "git switch --rename feature/shop", "isCorrect": false },
+          { "id": "b", "text": "git branch -m feature/shop", "isCorrect": true },
+          { "id": "c", "text": "git commit --rename feature/shop", "isCorrect": false },
+          { "id": "d", "text": "git log --name feature/shop", "isCorrect": false }
+        ],
+        "score": 1,
+        "explanation": "Option -m (move) ใช้เปลี่ยนชื่อ Branch ปัจจุบันได้อย่างรวดเร็วโดยไม่กระทบประวัติ Commit",
+        "createdAt": "2026-11-30T00:00:00.000Z"
+      }
     ]
   },
   "31901-2012": {
@@ -7727,6 +7889,166 @@ export const allFlatQuestions = [
     "score": 1,
     "explanation": "คำสั่ง 'git clone <url>' ใช้คัดลอก Repository ทางไกล (Remote Repository) พร้อมประวัติการ Commit ทั้งหมดลงมาเป็น Local Repository ในเครื่องของเราทันที",
     "createdAt": "2026-03-01T00:00:00.000Z"
+  },
+  {
+    "id": "21901-2012-w5-q1",
+    "courseId": "21901-2012",
+    "week": 5,
+    "type": "choice",
+    "question": "สาเหตุสำคัญที่สุดที่นักพัฒนาซอฟต์แวร์ต้องแยก Branch ออกจาก main ก่อนสร้างฟีเจอร์ใหม่หรือทดสอบแก้บั๊กคือข้อใด?",
+    "options": [
+      { "id": "a", "text": "เพื่อลดขนาดไฟล์ทั้งหมดในฮาร์ดดิสก์ให้เล็กลงกว่าครึ่ง", "isCorrect": false },
+      { "id": "b", "text": "เพื่อรักษาโค้ดหลักบน main ให้เสถียรพร้อมใช้งานเสมอ ไม่พังตามงานทดลอง", "isCorrect": true },
+      { "id": "c", "text": "เพราะ Git อนุญาตให้สร้างได้เพียง 1 ไฟล์ต่อ 1 Branch เท่านั้น", "isCorrect": false },
+      { "id": "d", "text": "เพื่อบังคับให้คอมพิวเตอร์เชื่อมต่ออินเทอร์เน็ตได้เร็วขึ้น", "isCorrect": false }
+    ],
+    "score": 1,
+    "explanation": "การแตก Branch เปรียบเสมือนการแยกห้องทดลองคู่ขนาน ทำให้ลองผิดลองถูกได้เต็มที่โดยที่โค้ดหลักบน main ยังปลอดภัย",
+    "createdAt": "2026-11-30T00:00:00.000Z"
+  },
+  {
+    "id": "21901-2012-w5-q2",
+    "courseId": "21901-2012",
+    "week": 5,
+    "type": "choice",
+    "question": "ในสถาปัตยกรรมภายในของ Git แท้จริงแล้ว 'Branch' คืออะไร?",
+    "options": [
+      { "id": "a", "text": "การคัดลอกโฟลเดอร์โปรเจกต์ทั้งก้อนไปสร้างโฟลเดอร์ใหม่ซ้อนกันทุกครั้ง", "isCorrect": false },
+      { "id": "b", "text": "ไฟล์บีบอัด .zip ที่เก็บสำเนาภาพหน้าจอของโปรแกรมไว้", "isCorrect": false },
+      { "id": "c", "text": "ตัวชี้ (Pointer) ขนาดเล็กที่ชี้ไปยังรหัส Commit ล่าสุดของสายการทำงานนั้น", "isCorrect": true },
+      { "id": "d", "text": "บัญชีผู้ใช้งานส่วนตัวของหัวหน้าทีมบน GitHub", "isCorrect": false }
+    ],
+    "score": 1,
+    "explanation": "Git Branch เป็นเพียงตัวชี้ขนาดประมาณ 41 ไบต์ที่เก็บ Commit Hash ของปลายสายงาน ทำให้การสร้างและสลับ Branch รวดเร็วมาก",
+    "createdAt": "2026-11-30T00:00:00.000Z"
+  },
+  {
+    "id": "21901-2012-w5-q3",
+    "courseId": "21901-2012",
+    "week": 5,
+    "type": "choice",
+    "question": "สัญลักษณ์พิเศษชื่อ 'HEAD' ที่ปรากฏคู่กับชื่อสาขาในผลลัพธ์คำสั่ง git log มีหน้าที่ใด?",
+    "options": [
+      { "id": "a", "text": "บอกตำแหน่ง Branch หรือ Commit ปัจจุบันที่ผู้พัฒนากำลังทำงานอยู่", "isCorrect": true },
+      { "id": "b", "text": "ระบุชื่อบรรทัดแรกสุดของไฟล์ README.md ในโปรเจกต์", "isCorrect": false },
+      { "id": "c", "text": "ทำหน้าที่ลบรหัส Commit เก่าสุดทิ้งโดยอัตโนมัติทุกวัน", "isCorrect": false },
+      { "id": "d", "text": "แสดงชื่อสาขาหลักที่ตั้งค่าห้ามแก้ไขตลอดกาล", "isCorrect": false }
+    ],
+    "score": 1,
+    "explanation": "HEAD คือตัวชี้หลักของระบบ Git ที่ระบุว่าขณะนี้ Working Directory ของเราตรงกับ Branch หรือ Commit ใด",
+    "createdAt": "2026-11-30T00:00:00.000Z"
+  },
+  {
+    "id": "21901-2012-w5-q4",
+    "courseId": "21901-2012",
+    "week": 5,
+    "type": "choice",
+    "question": "คำสั่งข้อใดใช้ 'สร้าง Branch ใหม่ชื่อ feature/register พร้อมสลับเข้าไปทำงานทันที' ในคำสั่งเดียว?",
+    "options": [
+      { "id": "a", "text": "git branch -f feature/register", "isCorrect": false },
+      { "id": "b", "text": "git checkout feature/register", "isCorrect": false },
+      { "id": "c", "text": "git create feature/register", "isCorrect": false },
+      { "id": "d", "text": "git checkout -b feature/register", "isCorrect": true }
+    ],
+    "score": 1,
+    "explanation": "git checkout -b <branch-name> (-b มาจาก branch) ใช้สร้างสาขาใหม่แล้วสลับตัวชี้ HEAD เข้าไปทำงานทันที",
+    "createdAt": "2026-11-30T00:00:00.000Z"
+  },
+  {
+    "id": "21901-2012-w5-q5",
+    "courseId": "21901-2012",
+    "week": 5,
+    "type": "choice",
+    "question": "หากพิมพ์คำสั่ง 'git branch' โดยไม่ใส่ชื่อสาขาต่อท้าย และเห็นเครื่องหมายดอกจัน (*) อยู่หน้าสาขาใด หมายความว่าอย่างไร?",
+    "options": [
+      { "id": "a", "text": "สาขานั้นเกิดข้อผิดพลาด Error ต้องรีบสั่งลบทิ้งทันที", "isCorrect": false },
+      { "id": "b", "text": "สาขานั้นคือสาขาที่ HEAD กำลังชี้อยู่และเรากำลังทำงานอยู่บนสาขานั้น", "isCorrect": true },
+      { "id": "c", "text": "สาขานั้นถูกอัปโหลดขึ้นสู่เซิร์ฟเวอร์ GitHub เรียบร้อยแล้ว", "isCorrect": false },
+      { "id": "d", "text": "สาขานั้นมีขนาดไฟล์ใหญ่ที่สุดในโปรเจกต์", "isCorrect": false }
+    ],
+    "score": 1,
+    "explanation": "เครื่องหมาย * สีเขียวหน้าชื่อสาขาแสดงว่าตัวชี้ HEAD กำลังเปิดทำงานอยู่บนสาขานั้น",
+    "createdAt": "2026-11-30T00:00:00.000Z"
+  },
+  {
+    "id": "21901-2012-w5-q6",
+    "courseId": "21901-2012",
+    "week": 5,
+    "type": "choice",
+    "question": "นักศึกษาสร้างไฟล์ hero.html แล้ว Commit บนสาขา feature/hero จากนั้นสั่ง 'git checkout main' เหตุใดไฟล์ hero.html จึงหายไปจาก VS Code?",
+    "options": [
+      { "id": "a", "text": "โปรแกรม VS Code ลบไฟล์ออกถาวรไม่สามารถกู้คืนได้", "isCorrect": false },
+      { "id": "b", "text": "ไฟล์อยู่ใน Working Directory ชั่วคราวและถูกซ่อนโดยระบบปฏิบัติการ", "isCorrect": false },
+      { "id": "c", "text": "Git สลับไฟล์ในโฟลเดอร์ให้ตรงกับสถานะของสาขา main ที่ยังไม่มี hero.html", "isCorrect": true },
+      { "id": "d", "text": "เพราะคำสั่ง git checkout จะสั่งล้างไฟล์ .html ทั้งหมดอัตโนมัติ", "isCorrect": false }
+    ],
+    "score": 1,
+    "explanation": "ไฟล์ถูกเก็บไว้อย่างปลอดภัยในประวัติของ feature/hero เมื่อรัน git checkout feature/hero ไฟล์จะกลับมาทันที",
+    "createdAt": "2026-11-30T00:00:00.000Z"
+  },
+  {
+    "id": "21901-2012-w5-q7",
+    "courseId": "21901-2012",
+    "week": 5,
+    "type": "choice",
+    "question": "ตามแนวคิด Git Flow เมื่อระบบใช้งานจริงเกิดบั๊กฉุกเฉินบนสาขา main (Production) นักพัฒนาควรสร้างสาขาประเภทใดเพื่อแก้ไขเร่งด่วน?",
+    "options": [
+      { "id": "a", "text": "docs/emergency-readme แตกออกจาก feature", "isCorrect": false },
+      { "id": "b", "text": "hotfix/... โดยแตกออกจาก main (master) โดยตรง", "isCorrect": true },
+      { "id": "c", "text": "release/v0.1 โดยแก้ไขลงบน main ตรงๆ ทันที", "isCorrect": false },
+      { "id": "d", "text": "feature/bugfix โดยลบสาขา develop ทิ้งก่อน", "isCorrect": false }
+    ],
+    "score": 1,
+    "explanation": "ใน Git Flow สาขา hotfix จะถูกแตกออกจาก main/master โดยตรงเพื่อแก้บั๊กเร่งด่วนบนระบบจริง แล้วค่อยรวมกลับทั้ง main และ develop",
+    "createdAt": "2026-11-30T00:00:00.000Z"
+  },
+  {
+    "id": "21901-2012-w5-q8",
+    "courseId": "21901-2012",
+    "week": 5,
+    "type": "choice",
+    "question": "ในโมเดล Git Flow สาขาใดทำหน้าที่เป็นศูนย์กลางสำหรับรวบรวมฟีเจอร์ต่างๆ จากสมาชิกในทีมเพื่อพัฒนาและทดสอบก่อนขึ้นเวอร์ชันจริง?",
+    "options": [
+      { "id": "a", "text": "develop", "isCorrect": true },
+      { "id": "b", "text": "hotfix", "isCorrect": false },
+      { "id": "c", "text": "gitignore", "isCorrect": false },
+      { "id": "d", "text": "origin/main", "isCorrect": false }
+    ],
+    "score": 1,
+    "explanation": "Git Flow ใช้สาขา develop เป็นสายกลางสำหรับรวบรวมและทดสอบฟีเจอร์ย่อยต่างๆ ก่อนส่งต่อไปยัง release และ main",
+    "createdAt": "2026-11-30T00:00:00.000Z"
+  },
+  {
+    "id": "21901-2012-w5-q9",
+    "courseId": "21901-2012",
+    "week": 5,
+    "type": "choice",
+    "question": "ข้อใดตั้งชื่อ Branch ตามมาตรฐานทีมพัฒนาซอฟต์แวร์ (Prefix + Kebab-case) ได้ถูกต้องและปลอดภัยที่สุด?",
+    "options": [
+      { "id": "a", "text": "เพิ่มหน้า Login ใหม่ล่าสุด!", "isCorrect": false },
+      { "id": "b", "text": "feature/login page v2", "isCorrect": false },
+      { "id": "c", "text": "feature/login-validation", "isCorrect": true },
+      { "id": "d", "text": "my work 01/11/2026", "isCorrect": false }
+    ],
+    "score": 1,
+    "explanation": "ชื่อ Branch ควรหลีกเลี่ยงเว้นวรรคและอักขระพิเศษ โดยใช้คำนำหน้า (feature/, fix/) ตามด้วยตัวพิมพ์เล็กคั่นด้วยขีดกลาง",
+    "createdAt": "2026-11-30T00:00:00.000Z"
+  },
+  {
+    "id": "21901-2012-w5-q10",
+    "courseId": "21901-2012",
+    "week": 5,
+    "type": "choice",
+    "question": "หากต้องการเปลี่ยนชื่อ Branch ปัจจุบันจาก 'featuer/shop' (พิมพ์ผิด) เป็น 'feature/shop' ต้องใช้คำสั่งใด?",
+    "options": [
+      { "id": "a", "text": "git switch --rename feature/shop", "isCorrect": false },
+      { "id": "b", "text": "git branch -m feature/shop", "isCorrect": true },
+      { "id": "c", "text": "git commit --rename feature/shop", "isCorrect": false },
+      { "id": "d", "text": "git log --name feature/shop", "isCorrect": false }
+    ],
+    "score": 1,
+    "explanation": "Option -m (move) ใช้เปลี่ยนชื่อ Branch ปัจจุบันได้อย่างรวดเร็วโดยไม่กระทบประวัติ Commit",
+    "createdAt": "2026-11-30T00:00:00.000Z"
   },
   {
     "id": "31901-2012-w1-q1",
