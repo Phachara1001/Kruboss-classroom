@@ -27,12 +27,13 @@ export function getClaimedData(studentId) {
 }
 
 // Function to mark a reward as claimed
-export function markRewardAsClaimed(studentId, rewardKey, score) {
+export function markRewardAsClaimed(studentId, rewardKey, score, coins = null) {
   if (!studentId || !rewardKey) return
   try {
     const data = getClaimedData(studentId)
     data[rewardKey] = {
       score: Number(score) || 0,
+      ...(coins !== null && coins !== undefined ? { coins: Number(coins) || 0 } : {}),
       claimedAt: new Date().toISOString()
     }
     localStorage.setItem(getStorageKey(studentId), JSON.stringify(data))
@@ -130,7 +131,12 @@ export function dismissCurrentReward() {
   const studentId = authUser.value?.studentId || authUser.value?.id
   // Only mark in localStorage if this is a real student reward (not a test preview)
   if (studentId && current.id && !current.isTest) {
-    markRewardAsClaimed(studentId, current.id, current.score)
+    markRewardAsClaimed(
+      studentId,
+      current.id,
+      current.score,
+      current.totalAwardedCoins ?? current.coins
+    )
   }
 
   // Remove current reward from pending queue
@@ -199,6 +205,36 @@ export async function checkAndQueueStudentRewards(studentId, customCourseIds = n
           }
         }
       })
+
+      if (courseId === '21901-2007') {
+        const iotBd = studentGrade.assignments?._iotMidterm
+        if (iotBd && typeof iotBd === 'object' && !iotBd.aiDetected && Number(iotBd.coinAwardedAmount || 0) > 0) {
+          const rewardKey = '21901-2007_iotMidterm_coin'
+          const totalAwarded = Math.round(Number(iotBd.coinAwardedAmount))
+          const prevClaimed = claimedData[rewardKey]
+          const prevCoins = prevClaimed ? Number(prevClaimed.coins ?? 0) : 0
+
+          if (!prevClaimed || totalAwarded > prevCoins) {
+            const deltaCoins = prevClaimed ? (totalAwarded - prevCoins) : totalAwarded
+            const finalScore = Math.min(20, Math.max(0, Number(studentGrade.midterm ?? iotBd.finalScore ?? 0)))
+            if (deltaCoins > 0) {
+              newRewards.push({
+                id: rewardKey,
+                courseId,
+                courseName,
+                assignmentId: '_iotMidterm',
+                assignmentTitle: 'สอบกลางภาคปฏิบัติ: เทคโนโลยีระบบสมองกลฝังตัวและไอโอที',
+                coins: deltaCoins,
+                totalAwardedCoins: totalAwarded,
+                score: finalScore,
+                maxScore: 20,
+                isUpgrade: !!prevClaimed,
+                isTest: false
+              })
+            }
+          }
+        }
+      }
     })
 
     if (newRewards.length > 0) {

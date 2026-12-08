@@ -3006,6 +3006,148 @@ app.post(
   },
 );
 
+app.post(
+  "/api/exam/21901-2007/midterm/award-coins",
+  requireAuth,
+  async (req, res) => {
+    if (!canControlCourseExam(req.user, IOT_MIDTERM_COURSE_ID)) {
+      return res
+        .status(403)
+        .json({ success: false, message: "สิทธิ์เฉพาะครูผู้สอนเท่านั้น" });
+    }
+
+    const rawRate = Number(req.body?.coinsPerPoint ?? 5);
+    const coinsPerPoint = Number.isFinite(rawRate)
+      ? Math.min(50, Math.max(1, Math.round(rawRate * 10) / 10))
+      : 5;
+
+    const filterIds =
+      Array.isArray(req.body?.studentIds) && req.body.studentIds.length > 0
+        ? req.body.studentIds.map((id) => String(id).trim()).filter(Boolean)
+        : null;
+
+    const nowIso = new Date().toISOString();
+    const actorName = req.user.name || req.user.studentId || "teacher";
+
+    try {
+      const result = await prisma.$transaction(async (tx) => {
+        const grades = await tx.grade.findMany({
+          where: {
+            courseId: IOT_MIDTERM_COURSE_ID,
+            ...(filterIds ? { studentId: { in: filterIds } } : {}),
+          },
+        });
+
+        const awardedList = [];
+        let skippedCount = 0;
+        let totalCoinsAwarded = 0;
+
+        for (const grade of grades) {
+          const existingAssignments =
+            grade.assignments && typeof grade.assignments === "object"
+              ? grade.assignments
+              : {};
+          const bd =
+            existingAssignments._iotMidterm &&
+            typeof existingAssignments._iotMidterm === "object"
+              ? existingAssignments._iotMidterm
+              : {};
+
+          if (bd.aiDetected === true) {
+            skippedCount += 1;
+            continue;
+          }
+
+          const finalScore = Math.min(
+            20,
+            Math.max(0, Number(grade.midterm ?? bd.finalScore ?? 0)),
+          );
+          if (!Number.isFinite(finalScore) || finalScore <= 0) {
+            skippedCount += 1;
+            continue;
+          }
+
+          const targetCoins = Math.round(finalScore * coinsPerPoint);
+          const alreadyAwarded = Math.max(
+            0,
+            Math.round(Number(bd.coinAwardedAmount || 0)),
+          );
+          const deltaCoins = Math.max(0, targetCoins - alreadyAwarded);
+
+          if (deltaCoins <= 0) {
+            skippedCount += 1;
+            continue;
+          }
+
+          const user = await tx.user.findUnique({
+            where: { studentId: grade.studentId },
+            select: { studentId: true, name: true, coins: true },
+          });
+          if (!user) {
+            skippedCount += 1;
+            continue;
+          }
+
+          const updatedUser = await tx.user.update({
+            where: { studentId: grade.studentId },
+            data: { coins: { increment: deltaCoins } },
+            select: { studentId: true, coins: true },
+          });
+
+          const totalAwardedCoins = alreadyAwarded + deltaCoins;
+          const nextBd = {
+            ...bd,
+            coinAwarded: true,
+            coinAwardedAmount: totalAwardedCoins,
+            coinRate: coinsPerPoint,
+            coinAwardedAt: nowIso,
+            coinAwardedBy: actorName,
+          };
+
+          await tx.grade.update({
+            where: { id: grade.id },
+            data: {
+              assignments: {
+                ...existingAssignments,
+                _iotMidterm: nextBd,
+              },
+            },
+          });
+
+          totalCoinsAwarded += deltaCoins;
+          awardedList.push({
+            studentId: grade.studentId,
+            name: user.name,
+            finalScore,
+            deltaCoins,
+            totalAwardedCoins,
+            newBalance: updatedUser.coins,
+          });
+        }
+
+        return {
+          awardedCount: awardedList.length,
+          totalCoinsAwarded,
+          skippedCount,
+          awardedList,
+        };
+      });
+
+      return res.json({
+        success: true,
+        coinsPerPoint,
+        ...result,
+      });
+    } catch (err) {
+      console.error("Failed to award IoT midterm coins:", err);
+      return res.status(500).json({
+        success: false,
+        message: "ไม่สามารถมอบ Coin รางวัลสอบกลางภาคได้",
+      });
+    }
+  },
+);
+
 // ==========================================
 // 12. MIDTERM SCORE & ANSWER KEY REVIEW GATE (31901-2007 & 31901-2012)
 // ==========================================

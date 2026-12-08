@@ -30,7 +30,8 @@ import {
   Lock,
   Unlock,
   RefreshCw,
-  Clock
+  Clock,
+  Coins
 } from '@lucide/vue'
 
 import { API_BASE_URL } from '@/config/api'
@@ -205,6 +206,7 @@ const getStudentCardSummary = (studentId) => {
   const aiDetected = Boolean(bd?.aiDetected)
   const finalMidterm = rec?.midterm !== undefined ? Number(rec.midterm) : 0
   const rawTotal = bd?.rawTotal !== undefined ? Number(bd.rawTotal) : Number(rec?.midterm || 0)
+  const coinAwardedAmount = Math.max(0, Math.round(Number(bd?.coinAwardedAmount || 0)))
 
   let scoredText = ''
   let scoredItems = []
@@ -230,6 +232,7 @@ const getStudentCardSummary = (studentId) => {
     aiDetected,
     finalMidterm,
     rawTotal,
+    coinAwardedAmount,
     scoredText,
     scoredItems
   }
@@ -636,8 +639,20 @@ const handleSaveStudentMidterm = async () => {
 
   const rawSum = Math.round(Object.values(scoresSnapshot).reduce((a, b) => a + b, 0) * 10) / 10
   const finalVal = draftAiDetected.value ? 0 : Math.min(MAX_MIDTERM, rawSum)
+  const prevBd = getStudentRecord(sId)?.assignments?.[breakdownKey]
+  const preservedCoinFields =
+    prevBd && typeof prevBd === 'object'
+      ? {
+          ...(prevBd.coinAwarded !== undefined ? { coinAwarded: prevBd.coinAwarded } : {}),
+          ...(prevBd.coinAwardedAmount !== undefined ? { coinAwardedAmount: prevBd.coinAwardedAmount } : {}),
+          ...(prevBd.coinRate !== undefined ? { coinRate: prevBd.coinRate } : {}),
+          ...(prevBd.coinAwardedAt !== undefined ? { coinAwardedAt: prevBd.coinAwardedAt } : {}),
+          ...(prevBd.coinAwardedBy !== undefined ? { coinAwardedBy: prevBd.coinAwardedBy } : {})
+        }
+      : {}
 
   const breakdownData = {
+    ...preservedCoinFields,
     scores: scoresSnapshot,
     rawTotal: rawSum,
     finalScore: finalVal,
@@ -656,6 +671,107 @@ const handleSaveStudentMidterm = async () => {
   } else {
     saveStatus.value = 'error'
     saveErrorMsg.value = res.error || 'ไม่สามารถเชื่อมต่อฐานข้อมูลได้ (บันทึกในเครื่องแล้ว)'
+  }
+}
+
+// Batch Award Midterm Coins (IoT 21901-2007)
+const showAwardCoinsModal = ref(false)
+const coinRatePerPoint = ref(5)
+const isAwardingCoins = ref(false)
+const awardCoinsError = ref('')
+const awardCoinsResult = ref(null)
+
+const safeCoinRate = computed(() => {
+  const n = Number(coinRatePerPoint.value)
+  if (!Number.isFinite(n)) return 5
+  return Math.min(50, Math.max(1, Math.round(n * 10) / 10))
+})
+
+const coinAwardPreviewRows = computed(() => {
+  const rate = safeCoinRate.value
+  return enrolledStudents.value.map((s) => {
+    const sId = s.studentId || s.id
+    const rec = getStudentRecord(sId)
+    const bd = rec?.assignments?.[breakdownKey]
+    const graded = isStudentGraded(sId)
+    const aiDetected = Boolean(bd?.aiDetected)
+    const finalScore = rec?.midterm !== undefined ? Math.min(MAX_MIDTERM, Math.max(0, Number(rec.midterm))) : 0
+    const alreadyAwarded = Math.max(0, Math.round(Number(bd?.coinAwardedAmount || 0)))
+    const targetCoins = (!aiDetected && finalScore > 0) ? Math.round(finalScore * rate) : 0
+    const deltaCoins = (!aiDetected && finalScore > 0) ? Math.max(0, targetCoins - alreadyAwarded) : 0
+
+    let status = 'ungraded'
+    if (aiDetected) status = 'ai_blocked'
+    else if (!graded && finalScore <= 0) status = 'ungraded'
+    else if (finalScore <= 0) status = 'zero'
+    else if (deltaCoins <= 0) status = 'already_paid'
+    else if (alreadyAwarded > 0) status = 'ready_upgrade'
+    else status = 'ready'
+
+    return {
+      studentId: sId,
+      name: s.name || '-',
+      graded,
+      aiDetected,
+      finalScore,
+      alreadyAwarded,
+      targetCoins,
+      deltaCoins,
+      status
+    }
+  })
+})
+
+const coinAwardSummary = computed(() => {
+  const rows = coinAwardPreviewRows.value
+  const eligible = rows.filter((r) => r.deltaCoins > 0)
+  const totalDeltaCoins = eligible.reduce((sum, r) => sum + r.deltaCoins, 0)
+  const alreadyPaidCount = rows.filter((r) => r.status === 'already_paid').length
+  const totalAwardedSoFar = rows.reduce((sum, r) => sum + r.alreadyAwarded, 0)
+  return {
+    eligibleCount: eligible.length,
+    totalDeltaCoins,
+    alreadyPaidCount,
+    totalAwardedSoFar
+  }
+})
+
+const openAwardCoinsModal = () => {
+  awardCoinsError.value = ''
+  awardCoinsResult.value = null
+  showAwardCoinsModal.value = true
+}
+
+const closeAwardCoinsModal = () => {
+  if (isAwardingCoins.value) return
+  showAwardCoinsModal.value = false
+}
+
+const handleConfirmAwardCoins = async () => {
+  if (!canGrade.value || isAwardingCoins.value) return
+  isAwardingCoins.value = true
+  awardCoinsError.value = ''
+  awardCoinsResult.value = null
+
+  try {
+    const res = await fetch(`${API_BASE_URL}/exam/${courseId}/midterm/award-coins`, {
+      method: 'POST',
+      headers: getAuthHeaders(),
+      body: JSON.stringify({ coinsPerPoint: safeCoinRate.value })
+    })
+    const data = await res.json().catch(() => ({}))
+
+    if (!res.ok || !data?.success) {
+      awardCoinsError.value = data?.message || 'ไม่สามารถมอบ Coin รางวัลสอบกลางภาคได้'
+      return
+    }
+
+    awardCoinsResult.value = data
+    await Promise.all([fetchGrades(courseId), fetchStudents()])
+  } catch {
+    awardCoinsError.value = 'ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์เพื่อมอบ Coin ได้'
+  } finally {
+    isAwardingCoins.value = false
   }
 }
 
@@ -1042,6 +1158,19 @@ const handlePrintPdf = () => {
             class="px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
             ตรวจแล้ว {{ gradedStudentsCount }} / {{ enrolledStudents.length }} คน
           </span>
+          <button type="button" @click="openAwardCoinsModal"
+            class="px-3.5 py-2 rounded-xl text-xs font-extrabold bg-amber-500 hover:bg-amber-600 text-slate-950 transition-colors inline-flex items-center gap-1.5 cursor-pointer shadow-xs">
+            <Coins class="w-4 h-4" />
+            <span>มอบ Coin สอบกลางภาค</span>
+            <span v-if="coinAwardSummary.eligibleCount > 0"
+              class="px-1.5 py-0.5 rounded-md text-[10px] font-black bg-white/80 text-amber-900">
+              รอรับ {{ coinAwardSummary.eligibleCount }} คน
+            </span>
+            <span v-else-if="coinAwardSummary.alreadyPaidCount > 0"
+              class="px-1.5 py-0.5 rounded-md text-[10px] font-black bg-emerald-100 text-emerald-800">
+              มอบครบแล้ว
+            </span>
+          </button>
           <button type="button" @click="showExportModal = true"
             class="px-3.5 py-2 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white transition-colors inline-flex items-center gap-1.5 cursor-pointer shadow-xs">
             <FileText class="w-4 h-4" />
@@ -1117,18 +1246,25 @@ const handlePrintPdf = () => {
                   </div>
                 </div>
 
-                <span v-if="card.summary.aiDetected"
-                  class="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-rose-100 text-rose-700 border border-rose-200 shrink-0">
-                  พบ AI • 0/20
-                </span>
-                <span v-else-if="card.summary.graded"
-                  class="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-emerald-100 text-emerald-800 border border-emerald-200 shrink-0">
-                  {{ card.summary.finalMidterm }} / 20
-                </span>
-                <span v-else
-                  class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-600 border border-slate-200 shrink-0">
-                  ยังไม่ตรวจ
-                </span>
+                <div class="flex flex-col items-end gap-1 shrink-0">
+                  <span v-if="card.summary.aiDetected"
+                    class="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-rose-100 text-rose-700 border border-rose-200">
+                    พบ AI • 0/20
+                  </span>
+                  <span v-else-if="card.summary.graded"
+                    class="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-emerald-100 text-emerald-800 border border-emerald-200">
+                    {{ card.summary.finalMidterm }} / 20
+                  </span>
+                  <span v-else
+                    class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-600 border border-slate-200">
+                    ยังไม่ตรวจ
+                  </span>
+                  <span v-if="card.summary.coinAwardedAmount > 0 && !card.summary.aiDetected"
+                    class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-100 text-amber-800 border border-amber-300 inline-flex items-center gap-1">
+                    <Coins class="w-3 h-3 text-amber-600" />
+                    <span>+{{ card.summary.coinAwardedAmount }} Coins</span>
+                  </span>
+                </div>
               </div>
 
               <!-- Thin-bordered Mini Table & Badges -->
@@ -1347,6 +1483,11 @@ const handlePrintPdf = () => {
             <span v-else
               class="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-slate-100 text-slate-600 border border-slate-200">
               รอครูบันทึกคะแนน
+            </span>
+            <span v-if="studentSavedBreakdown?.coinAwardedAmount > 0 && !isAiViolationActive"
+              class="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-amber-100 text-amber-800 border border-amber-300 inline-flex items-center gap-1">
+              <Coins class="w-3.5 h-3.5 text-amber-600" />
+              <span>ได้รับรางวัล +{{ studentSavedBreakdown.coinAwardedAmount }} Coins แล้ว</span>
             </span>
           </div>
           <p v-if="isAiViolationActive" class="text-xs font-bold text-rose-700 mt-0.5">
@@ -2179,6 +2320,189 @@ const handlePrintPdf = () => {
               <Check class="w-4 h-4" />
               <span>{{ isSaving ? 'กำลังบันทึก...' : 'ยืนยันบันทึกคะแนน' }}</span>
             </button>
+          </div>
+        </div>
+      </div>
+    </Teleport>
+
+    <!-- =================================================================== -->
+    <!-- AWARD MIDTERM COINS MODAL (IoT 21901-2007 Teacher Only)             -->
+    <!-- =================================================================== -->
+    <Teleport to="body">
+      <div v-if="showAwardCoinsModal && canGrade" @keydown.esc="closeAwardCoinsModal"
+        class="fixed inset-0 z-[120] flex items-center justify-center p-4">
+        <div class="fixed inset-0 bg-slate-950/60 backdrop-blur-xs" @click="closeAwardCoinsModal"></div>
+
+        <div class="relative z-10 w-full max-w-3xl max-h-[88vh] bg-white rounded-3xl shadow-2xl border border-slate-200 flex flex-col overflow-hidden">
+          <div class="h-1.5 w-full bg-amber-500"></div>
+
+          <div class="px-6 py-4 bg-slate-900 text-white flex items-center justify-between gap-3 shrink-0">
+            <div class="flex items-center gap-3">
+              <div class="w-10 h-10 rounded-2xl bg-amber-500 text-slate-950 flex items-center justify-center shrink-0 shadow-sm">
+                <Coins class="w-5 h-5" />
+              </div>
+              <div>
+                <h3 class="text-base font-black text-white">มอบ Coin รางวัลสอบกลางภาคปฏิบัติ (21901-2007)</h3>
+                <p class="text-xs text-slate-300">
+                  มอบเหรียญให้นักศึกษาทั้งห้องตามคะแนนสอบกลางภาค (ป้องกันการมอบซ้ำ และรองรับการเพิ่มคะแนนภายหลัง)
+                </p>
+              </div>
+            </div>
+
+            <button type="button" @click="closeAwardCoinsModal" :disabled="isAwardingCoins"
+              class="p-1.5 rounded-full hover:bg-slate-700 text-slate-300 hover:text-white disabled:opacity-40 cursor-pointer">
+              <X class="w-5 h-5" />
+            </button>
+          </div>
+
+          <div class="p-5 sm:p-6 space-y-4 overflow-y-auto flex-1">
+            <!-- Rate Selector Bar -->
+            <div class="rounded-2xl border border-amber-200 bg-amber-50/70 p-4 space-y-3">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <span class="text-xs font-extrabold text-amber-950">อัตราการมอบเหรียญต่อ 1 คะแนนกลางภาค</span>
+                <span class="text-xs font-bold text-amber-800">
+                  คะแนนเต็ม 20 = {{ Math.round(20 * safeCoinRate) }} Coins
+                </span>
+              </div>
+
+              <div class="flex flex-wrap items-center gap-2">
+                <button type="button" @click="coinRatePerPoint = 4"
+                  class="px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors cursor-pointer"
+                  :class="safeCoinRate === 4
+                    ? 'bg-slate-900 text-white border-slate-900'
+                    : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'">
+                  4 Coins / คะแนน (เต็ม 80)
+                </button>
+                <button type="button" @click="coinRatePerPoint = 5"
+                  class="px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors cursor-pointer"
+                  :class="safeCoinRate === 5
+                    ? 'bg-amber-600 text-white border-amber-600'
+                    : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'">
+                  5 Coins / คะแนน (เต็ม 100 • แนะนำ)
+                </button>
+                <button type="button" @click="coinRatePerPoint = 10"
+                  class="px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors cursor-pointer"
+                  :class="safeCoinRate === 10
+                    ? 'bg-slate-900 text-white border-slate-900'
+                    : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'">
+                  10 Coins / คะแนน (เต็ม 200)
+                </button>
+
+                <div class="flex items-center gap-1.5 ml-auto">
+                  <span class="text-xs font-bold text-slate-600">กำหนดเอง:</span>
+                  <input v-model.number="coinRatePerPoint" type="number" min="1" max="50" step="1"
+                    class="w-20 px-2.5 py-1.5 text-xs font-black text-center rounded-xl border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-amber-500" />
+                  <span class="text-xs font-bold text-slate-600">Coins/คะแนน</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- 3 Compact KPI Boxes -->
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+              <div class="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-3.5">
+                <span class="block font-bold text-emerald-800">พร้อมรับรอบนี้</span>
+                <span class="text-2xl font-black text-emerald-700">{{ coinAwardSummary.eligibleCount }} คน</span>
+              </div>
+              <div class="rounded-2xl border border-amber-200 bg-amber-50/70 p-3.5">
+                <span class="block font-bold text-amber-800">รวมเหรียญที่จะมอบรอบนี้</span>
+                <span class="text-2xl font-black text-amber-700">+{{ coinAwardSummary.totalDeltaCoins }} Coins</span>
+              </div>
+              <div class="rounded-2xl border border-slate-200 bg-slate-50 p-3.5">
+                <span class="block font-bold text-slate-600">ได้รับครบแล้ว (ข้ามอัตโนมัติ)</span>
+                <span class="text-2xl font-black text-slate-800">{{ coinAwardSummary.alreadyPaidCount }} คน</span>
+              </div>
+            </div>
+
+            <!-- Inline Success / Error Feedback -->
+            <div v-if="awardCoinsResult"
+              class="rounded-2xl border border-emerald-300 bg-emerald-50 p-4 text-xs sm:text-sm text-emerald-900 flex items-start gap-2.5">
+              <CheckCircle2 class="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
+              <div class="space-y-1">
+                <p class="font-black">
+                  มอบ Coin สอบกลางภาคเรียบร้อยแล้ว จำนวน {{ awardCoinsResult.awardedCount }} คน (รวม +{{ awardCoinsResult.totalCoinsAwarded }} Coins)
+                </p>
+                <p class="text-xs text-emerald-800">
+                  ยอดเหรียญถูกอัปเดตเข้าบัญชีนักศึกษา ประวัติ Statement และระบบแจ้งเตือนรางวัลเรียบร้อยแล้ว
+                </p>
+              </div>
+            </div>
+
+            <div v-if="awardCoinsError"
+              class="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-bold text-rose-700 flex items-center gap-2">
+              <AlertTriangle class="w-4 h-4 shrink-0 text-rose-600" />
+              <span>{{ awardCoinsError }}</span>
+            </div>
+
+            <!-- Student Coin Preview Table -->
+            <div class="rounded-2xl border border-slate-200 overflow-hidden bg-white">
+              <table class="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr class="bg-slate-100 text-slate-700 border-b border-slate-200 font-extrabold">
+                    <th class="py-2.5 px-3">รหัสนักศึกษา</th>
+                    <th class="py-2.5 px-3">ชื่อ - นามสกุล</th>
+                    <th class="py-2.5 px-3 text-center">คะแนน (/20)</th>
+                    <th class="py-2.5 px-3 text-right">รับแล้ว</th>
+                    <th class="py-2.5 px-3 text-right">ที่จะมอบรอบนี้</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                  <tr v-for="row in coinAwardPreviewRows" :key="row.studentId" class="hover:bg-slate-50/70">
+                    <td class="py-2 px-3 font-mono text-slate-600 whitespace-nowrap">{{ row.studentId }}</td>
+                    <td class="py-2 px-3 font-bold text-slate-900">{{ row.name }}</td>
+                    <td class="py-2 px-3 text-center font-extrabold text-slate-800">
+                      {{ row.graded || row.finalScore > 0 ? `${row.finalScore} / 20` : '-' }}
+                    </td>
+                    <td class="py-2 px-3 text-right text-slate-600 font-semibold">
+                      {{ row.alreadyAwarded > 0 ? `${row.alreadyAwarded} Coins` : '-' }}
+                    </td>
+                    <td class="py-2 px-3 text-right">
+                      <span v-if="row.status === 'ready' || row.status === 'ready_upgrade'"
+                        class="inline-block px-2 py-0.5 rounded-full text-[11px] font-extrabold bg-emerald-100 text-emerald-800 border border-emerald-200">
+                        +{{ row.deltaCoins }} Coins
+                      </span>
+                      <span v-else-if="row.status === 'already_paid'"
+                        class="inline-block px-2 py-0.5 rounded-full text-[11px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
+                        รับครบแล้ว
+                      </span>
+                      <span v-else-if="row.status === 'ai_blocked'"
+                        class="inline-block px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-100 text-rose-700 border border-rose-200">
+                        พบ AI (งดมอบ)
+                      </span>
+                      <span v-else-if="row.status === 'zero'"
+                        class="inline-block px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-600 border border-slate-200">
+                        0 คะแนน
+                      </span>
+                      <span v-else
+                        class="inline-block px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-500 border border-slate-200">
+                        ยังไม่ตรวจ
+                      </span>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="px-6 py-4 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2.5 shrink-0">
+            <span class="text-xs text-slate-500">
+              หลังมอบแล้ว นักศึกษาที่สอบซ่อมหรือได้คะแนนเพิ่มสามารถกดมอบซ้ำเพื่อจ่ายเฉพาะส่วนต่างได้
+            </span>
+            <div class="flex items-center gap-2">
+              <button type="button" @click="closeAwardCoinsModal" :disabled="isAwardingCoins"
+                class="px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 disabled:opacity-40 cursor-pointer">
+                ปิดหน้าต่าง
+              </button>
+              <button type="button" @click="handleConfirmAwardCoins"
+                :disabled="isAwardingCoins || coinAwardSummary.eligibleCount === 0"
+                class="px-4 py-2 rounded-xl text-xs sm:text-sm font-extrabold bg-amber-500 hover:bg-amber-600 text-slate-950 shadow-sm disabled:opacity-40 inline-flex items-center gap-1.5 cursor-pointer transition-colors">
+                <Coins class="w-4 h-4" />
+                <span>
+                  {{ isAwardingCoins
+                    ? 'กำลังมอบ Coin...'
+                    : `ยืนยันมอบ Coin ทั้งหมด (${coinAwardSummary.eligibleCount} คน • +${coinAwardSummary.totalDeltaCoins} Coins)` }}
+                </span>
+              </button>
+            </div>
           </div>
         </div>
       </div>

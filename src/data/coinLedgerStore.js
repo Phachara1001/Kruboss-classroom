@@ -222,6 +222,25 @@ export function buildStudentCoinStatement(studentId) {
         sortOrder: 30 + weekNum
       })
     })
+
+    if (courseId === '21901-2007') {
+      const iotBd = studentGrade.assignments?._iotMidterm
+      if (iotBd && typeof iotBd === 'object' && !iotBd.aiDetected && Number(iotBd.coinAwardedAmount || 0) > 0) {
+        const finalMidScore = Math.min(20, Math.max(0, Number(studentGrade.midterm ?? iotBd.finalScore ?? 0)))
+        const refKey = 'midterm_21901-2007'
+        derivedMap.set(refKey, {
+          id: `tx_${refKey}`,
+          refKey,
+          type: 'income',
+          category: 'assignment',
+          title: 'รางวัลคะแนนสอบกลางภาคปฏิบัติ (IoT)',
+          detail: `วิชา${courseName} (${courseId}) | ได้คะแนน ${finalMidScore}/20 คะแนน`,
+          amount: Math.round(Number(iotBd.coinAwardedAmount)),
+          createdAt: iotBd.coinAwardedAt || new Date(createdBaseTime + 65 * 86400000).toISOString(),
+          sortOrder: 45
+        })
+      }
+    }
   })
 
   // 4. Weekly Quests Completed
