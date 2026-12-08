@@ -1,6 +1,6 @@
 <script setup>
 import { ref, computed, onMounted, onUnmounted, defineAsyncComponent } from 'vue'
-import { BookOpen, Home, Settings, Users, ChevronLeft, ChevronRight, GraduationCap, Wrench, Contact, CalendarDays, Award, ShoppingBag, Package, LogOut, User, BarChart2, MoreVertical, ShieldAlert, ShieldCheck, Target, Coins, FileText, Gamepad2, HelpCircle, TrendingUp, BarChart3, ClipboardList } from '@lucide/vue'
+import { BookOpen, Home, Settings, Users, ChevronLeft, ChevronRight, GraduationCap, Wrench, Contact, CalendarDays, Award, ShoppingBag, Package, LogOut, User, BarChart2, MoreVertical, ShieldAlert, ShieldCheck, Target, Coins, FileText, Gamepad2, HelpCircle, TrendingUp, BarChart3, ClipboardList, Sparkles } from '@lucide/vue'
 import { RouterLink } from 'vue-router'
 import { studentsList, isMainTeacher, isSubjectTeacher, getUserRoleLabel } from '../data/studentsStore'
 import StudentAvatar from './StudentAvatar.vue'
@@ -48,8 +48,9 @@ const navGroups = [
   },
   {
     name: 'การประเมินและสถิติ (Analytics)',
-    roles: ['teacher'],
+    roles: ['teacher', 'subject_teacher'],
     items: [
+      { name: 'AI ตรวจข้อสอบ PDF', path: '/ai-exam-grader', icon: Sparkles, roles: ['teacher', 'subject_teacher'] },
       { name: 'จัดการใบงานรายสัปดาห์', path: '/assignments-management', icon: ClipboardList, roles: ['teacher'] },
       { name: 'ผลสัมฤทธิ์ทางการเรียน', path: '/learning-achievement', icon: TrendingUp, roles: ['teacher'] },
       { name: 'พฤติกรรมการส่งงาน', path: '/submission-analytics', icon: BarChart3, roles: ['teacher'] }

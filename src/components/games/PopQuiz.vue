@@ -9,7 +9,7 @@ import { authUser } from '@/data/authStore'
 import { gameScoresStore, getStudentGameScore, saveGameScore } from '@/data/gameScoresStore'
 
 const props = defineProps({
-  title: { type: String, default: 'แบบทดสอบหลังเรียน (Post-test)' },
+  title: { type: String, default: 'แบบทดสอบหลังเรียน' },
   subtitle: { type: String, default: 'แบบทดสอบ 4 ตัวเลือก วัดความรู้ความเข้าใจหลังเรียน ทำได้เพียงครั้งเดียวเท่านั้น' },
   // [{ id, question, options: [{ id, text, isCorrect }], explanation }]
   questions: { type: Array, default: () => [] },

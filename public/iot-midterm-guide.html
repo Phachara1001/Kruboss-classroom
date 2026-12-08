@@ -1,0 +1,584 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>แนวข้อสอบกลางภาคปฏิบัติ • 21901-2007 เทคโนโลยีระบบสมองกลฝังตัวและไอโอที</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --soft: #f1f5f9;
+      --text: #0f172a;
+      --muted: #475569;
+      --border: #e2e8f0;
+      --emerald-bg: #ecfdf5;
+      --emerald-bd: #a7f3d0;
+      --emerald-tx: #065f46;
+      --amber-bg: #fffbeb;
+      --amber-bd: #fde68a;
+      --amber-tx: #92400e;
+      --orange-bg: #fff7ed;
+      --orange-bd: #fed7aa;
+      --orange-tx: #9a3412;
+      --rose: #e11d48;
+      --rose-bg: #fff1f2;
+      --rose-bd: #fecdd3;
+      --rose-tx: #9f1239;
+      --indigo-bg: #eef2ff;
+      --indigo-bd: #c7d2fe;
+      --indigo-tx: #3730a3;
+      --shadow: 0 4px 20px -4px rgba(15, 23, 42, 0.07);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      font-family: "Noto Sans Thai", "Sarabun", "Tahoma", system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .container {
+      max-width: 920px;
+      margin: 0 auto;
+      padding: 24px 16px 56px;
+    }
+
+    .top-actions {
+      display: flex;
+      justify-content: flex-end;
+      margin-bottom: 14px;
+    }
+
+    .btn-print {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      background: #0f172a;
+      color: #ffffff;
+      border: none;
+      border-radius: 10px;
+      padding: 9px 15px;
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .btn-print:hover {
+      background: #1e293b;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 24px 26px;
+      box-shadow: var(--shadow);
+      margin-bottom: 20px;
+    }
+
+    .hero {
+      border-color: var(--amber-bd);
+      background: linear-gradient(135deg, #ffffff 0%, #fffdf5 100%);
+    }
+
+    .badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 4px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 800;
+      border: 1px solid transparent;
+    }
+
+    .b-amber { background: var(--amber-bg); color: var(--amber-tx); border-color: var(--amber-bd); }
+    .b-dark { background: #0f172a; color: #ffffff; }
+    .b-rose { background: var(--rose-bg); color: var(--rose-tx); border-color: var(--rose-bd); }
+    .b-emerald { background: var(--emerald-bg); color: var(--emerald-tx); border-color: var(--emerald-bd); }
+    .b-orange { background: var(--orange-bg); color: var(--orange-tx); border-color: var(--orange-bd); }
+    .b-indigo { background: var(--indigo-bg); color: var(--indigo-tx); border-color: var(--indigo-bd); }
+
+    h1 {
+      margin: 0 0 6px;
+      font-size: clamp(24px, 3.2vw, 32px);
+      line-height: 1.25;
+      font-weight: 900;
+    }
+
+    .subtitle {
+      margin: 0;
+      font-size: 15px;
+      color: var(--muted);
+      font-weight: 600;
+    }
+
+    .section-head {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 16px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .section-icon {
+      width: 40px;
+      height: 40px;
+      border-radius: 11px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    h2 {
+      margin: 0;
+      font-size: 20px;
+      font-weight: 900;
+    }
+
+    .sub-desc {
+      margin: 2px 0 0;
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    /* Info Box & Tier Grid */
+    .rule-bullets {
+      margin: 0 0 18px;
+      padding-left: 20px;
+      font-size: 14.5px;
+    }
+
+    .rule-bullets li {
+      margin-bottom: 7px;
+    }
+
+    .tier-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+      margin-bottom: 18px;
+    }
+
+    .tier-card {
+      border-radius: 13px;
+      padding: 13px 14px;
+      border: 1px solid;
+      text-align: center;
+    }
+
+    .tier-card.medium { background: var(--emerald-bg); border-color: var(--emerald-bd); color: var(--emerald-tx); }
+    .tier-card.hard { background: var(--amber-bg); border-color: var(--amber-bd); color: var(--amber-tx); }
+    .tier-card.challenge { background: var(--orange-bg); border-color: var(--orange-bd); color: var(--orange-tx); }
+    .tier-card.extreme { background: var(--rose-bg); border-color: var(--rose-bd); color: var(--rose-tx); }
+
+    .tier-name {
+      display: block;
+      font-size: 13px;
+      font-weight: 800;
+      margin-bottom: 4px;
+    }
+
+    .tier-pts {
+      display: block;
+      font-size: 20px;
+      font-weight: 900;
+      line-height: 1.2;
+    }
+
+    .tier-cnt {
+      display: block;
+      font-size: 12px;
+      font-weight: 700;
+      margin-top: 3px;
+      opacity: 0.9;
+    }
+
+    .alert-danger {
+      display: flex;
+      align-items: flex-start;
+      gap: 14px;
+      background: var(--rose-bg);
+      border: 2px solid var(--rose);
+      border-radius: 14px;
+      padding: 16px 18px;
+    }
+
+    .alert-icon {
+      width: 40px;
+      height: 40px;
+      border-radius: 10px;
+      background: var(--rose);
+      color: #ffffff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .alert-danger h3 {
+      margin: 0 0 3px;
+      font-size: 16px;
+      font-weight: 900;
+      color: #881337;
+    }
+
+    .alert-danger p {
+      margin: 0;
+      font-size: 13.5px;
+      color: var(--rose-tx);
+    }
+
+    /* Topics Grid */
+    .topic-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    .topic-item {
+      border: 1px solid var(--border);
+      background: var(--soft);
+      border-radius: 13px;
+      padding: 15px 16px;
+    }
+
+    .topic-num {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 900;
+      padding: 2px 9px;
+      border-radius: 999px;
+      background: #0f172a;
+      color: #ffffff;
+      margin-bottom: 6px;
+    }
+
+    .topic-item h3 {
+      margin: 0 0 6px;
+      font-size: 15.5px;
+      font-weight: 800;
+    }
+
+    .topic-item p {
+      margin: 0;
+      font-size: 13.5px;
+      color: var(--muted);
+    }
+
+    /* Weekly Review Table */
+    .review-list {
+      display: grid;
+      gap: 10px;
+    }
+
+    .review-row {
+      display: grid;
+      grid-template-columns: 150px 1fr;
+      gap: 14px;
+      align-items: start;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 13px 16px;
+      background: #ffffff;
+    }
+
+    .week-pill {
+      display: inline-flex;
+      justify-content: center;
+      align-items: center;
+      padding: 5px 10px;
+      border-radius: 9px;
+      font-size: 12.5px;
+      font-weight: 800;
+      background: var(--indigo-bg);
+      color: var(--indigo-tx);
+      border: 1px solid var(--indigo-bd);
+      text-align: center;
+    }
+
+    .review-row h3 {
+      margin: 0 0 4px;
+      font-size: 15px;
+      font-weight: 800;
+    }
+
+    .review-row p {
+      margin: 0;
+      font-size: 13.5px;
+      color: var(--muted);
+    }
+
+    .prep-note {
+      margin-top: 16px;
+      border-radius: 12px;
+      border: 1px solid var(--emerald-bd);
+      background: var(--emerald-bg);
+      color: var(--emerald-tx);
+      padding: 13px 16px;
+      font-size: 13.5px;
+    }
+
+    footer {
+      text-align: center;
+      font-size: 12.5px;
+      color: var(--muted);
+      margin-top: 16px;
+    }
+
+    @media (max-width: 780px) {
+      .tier-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .topic-grid {
+        grid-template-columns: 1fr;
+      }
+      .review-row {
+        grid-template-columns: 1fr;
+        gap: 8px;
+      }
+      .week-pill {
+        justify-self: start;
+      }
+    }
+
+    @media (max-width: 480px) {
+      .tier-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    @media print {
+      .top-actions {
+        display: none;
+      }
+      body {
+        background: #ffffff;
+      }
+      .card {
+        box-shadow: none;
+        break-inside: avoid;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+
+    <div class="top-actions">
+      <button type="button" class="btn-print" onclick="window.print()">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polyline points="6 9 6 2 18 2 18 9"></polyline>
+          <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path>
+          <rect x="6" y="14" width="12" height="8"></rect>
+        </svg>
+        <span>พิมพ์ / บันทึกเป็น PDF</span>
+      </button>
+    </div>
+
+    <!-- Header -->
+    <header class="card hero">
+      <div class="badges">
+        <span class="badge b-dark">รหัสวิชา 21901-2007 • ปวช.3/2</span>
+        <span class="badge b-amber">สอบกลางภาคปฏิบัติ (สัปดาห์ที่ 9)</span>
+        <span class="badge b-rose">คะแนนเต็มสูงสุด 20 คะแนน</span>
+      </div>
+      <h1>แนวข้อสอบกลางภาคปฏิบัติ</h1>
+      <p class="subtitle">รายวิชา เทคโนโลยีระบบสมองกลฝังตัวและไอโอที (Embedded Systems Technology and IoT)</p>
+    </header>
+
+    <!-- Section 1: Exam Format & Rules -->
+    <section class="card">
+      <div class="section-head">
+        <div class="section-icon" style="background: var(--amber-bg); color: var(--amber-tx);">
+          <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="4" width="18" height="16" rx="2"></rect>
+            <line x1="7" y1="9" x2="17" y2="9"></line>
+            <line x1="7" y1="13" x2="17" y2="13"></line>
+            <line x1="7" y1="17" x2="12" y2="17"></line>
+          </svg>
+        </div>
+        <div>
+          <h2>1. รูปแบบข้อสอบและกติกาการสอบ</h2>
+          <p class="sub-desc">เกณฑ์การเลือกทำโจทย์ วิธีคิดคะแนน และข้อปฏิบัติสำคัญในห้องสอบ</p>
+        </div>
+      </div>
+
+      <ul class="rule-bullets">
+        <li><strong>ลักษณะการสอบ:</strong> สอบปฏิบัติต่อวงจรและเขียนโปรแกรมบอร์ด <strong>Arduino Uno R3</strong> บน <strong>Autodesk Tinkercad Circuits</strong></li>
+        <li><strong>ลักษณะโจทย์:</strong> เป็น <strong>โจทย์ประยุกต์สถานการณ์ใหม่ทั้งหมด 10 ข้อ</strong> ไม่ซ้ำกับใบงานเดิมที่เคยทำในคาบเรียน</li>
+        <li><strong>อิสระในการเลือกทำ:</strong> นักศึกษาสามารถ <strong>เลือกทำข้อใดก็ได้ และทำกี่ข้อก็ได้</strong> ตามความถนัดของตนเอง</li>
+        <li><strong>เกณฑ์การคิดคะแนน:</strong> คะแนนรวมสอบกลางภาค <strong>จำกัดเพดานสูงสุดไว้ที่ 20 คะแนน</strong> (หากทำได้เกิน 20 คะแนน จะคิดให้สูงสุดเพียง 20 คะแนน) ครูผู้สอนจะตรวจการทำงานจริงและบันทึกคะแนนให้เป็นรายบุคคล</li>
+      </ul>
+
+      <div class="tier-grid">
+        <div class="tier-card medium">
+          <span class="tier-name">ระดับปานกลาง</span>
+          <span class="tier-pts">5 คะแนน</span>
+          <span class="tier-cnt">จำนวน 3 ข้อ</span>
+        </div>
+        <div class="tier-card hard">
+          <span class="tier-name">ระดับยาก</span>
+          <span class="tier-pts">10 คะแนน</span>
+          <span class="tier-cnt">จำนวน 3 ข้อ</span>
+        </div>
+        <div class="tier-card challenge">
+          <span class="tier-name">ระดับท้าทาย</span>
+          <span class="tier-pts">15 คะแนน</span>
+          <span class="tier-cnt">จำนวน 2 ข้อ</span>
+        </div>
+        <div class="tier-card extreme">
+          <span class="tier-name">ระดับท้าทายมากๆ</span>
+          <span class="tier-pts">20 คะแนน</span>
+          <span class="tier-cnt">จำนวน 2 ข้อ</span>
+        </div>
+      </div>
+
+      <div class="alert-danger" role="alert">
+        <div class="alert-icon">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+            <line x1="12" y1="8" x2="12" y2="12"></line>
+            <line x1="12" y1="16" x2="12.01" y2="16"></line>
+          </svg>
+        </div>
+        <div>
+          <h3>กฎเหล็กในการสอบ: ห้ามใช้ AI ทุกชนิด</h3>
+          <p>
+            ห้ามใช้งาน ChatGPT, Gemini, Claude, Copilot หรือเครื่องมือ AI ช่วยเขียนโค้ดโดยเด็ดขาด
+            <strong>หากครูผู้สอนตรวจพบระหว่างสอบหรือในผลงานที่ส่ง จะดำเนินการตัดคะแนนสอบกลางภาคเป็น 0 คะแนนทันที</strong>
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 2: Exam Topics -->
+    <section class="card">
+      <div class="section-head">
+        <div class="section-icon" style="background: var(--emerald-bg); color: var(--emerald-tx);">
+          <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="10"></circle>
+            <polygon points="10 8 16 12 10 16 10 8"></polygon>
+          </svg>
+        </div>
+        <div>
+          <h2>2. ขอบเขตเรื่องที่จะออกสอบ</h2>
+          <p class="sub-desc">เนื้อหาหลัก 6 เรื่องที่ใช้ในการออกแบบวงจรและเขียนโปรแกรมสอบกลางภาค</p>
+        </div>
+      </div>
+
+      <div class="topic-grid">
+        <div class="topic-item">
+          <span class="topic-num">หัวข้อที่ 1</span>
+          <h3>Digital Output, Buzzer และ Serial Monitor</h3>
+          <p>การต่อและควบคุม LED ร่วมกับตัวต้านทาน 220 โอห์ม, การสร้างเสียงความถี่ต่างๆ ด้วย Piezo Buzzer และการพิมพ์สถานะ/ผลลัพธ์ออก Serial Monitor</p>
+        </div>
+
+        <div class="topic-item">
+          <span class="topic-num">หัวข้อที่ 2</span>
+          <h3>การรับค่าปุ่มกด (Push Button &amp; Edge Detection)</h3>
+          <p>การต่อปุ่มกดแบบ INPUT_PULLUP, การตรวจจับการกดทีละครั้งเพื่อกันเลขวิ่งรัว (Debounce), การใช้ปุ่ม 2–3 ตัว และเงื่อนไขกดหลายปุ่มพร้อมกัน</p>
+        </div>
+
+        <div class="topic-item">
+          <span class="topic-num">หัวข้อที่ 3</span>
+          <h3>Array และคำสั่งวนซ้ำ for Loop</h3>
+          <p>การจัดเก็บขาพินหรือข้อมูลไว้ใน Array แล้วใช้ for Loop ควบคุมจังหวะไฟ LED หลายดวง, นับถอยหลัง, แสดงแถบระดับ และวนอ่านค่าเซนเซอร์เพื่อหาค่าเฉลี่ย</p>
+        </div>
+
+        <div class="topic-item">
+          <span class="topic-num">หัวข้อที่ 4</span>
+          <h3>State Machine และตัวนับแบบมีขอบเขต</h3>
+          <p>การออกแบบโปรแกรมแบ่งสถานะการทำงานหลายโหมดด้วยตัวแปร State, การนับค่าเพิ่ม-ลดแบบจำกัดช่วงไม่ให้เกินหรือติดลบ และระบบปุ่มรีเซ็ต</p>
+        </div>
+
+        <div class="topic-item">
+          <span class="topic-num">หัวข้อที่ 5</span>
+          <h3>เซนเซอร์วัดระยะทาง Ultrasonic (HC-SR04)</h3>
+          <p>การต่อสายขา TRIG / ECHO, การอ่านค่าระยะทางเป็นเซนติเมตร, การนำค่าระยะมาคำนวณต่อยอด และการแบ่งช่วงเงื่อนไขเพื่อควบคุมอุปกรณ์</p>
+        </div>
+
+        <div class="topic-item">
+          <span class="topic-num">หัวข้อที่ 6</span>
+          <h3>คำสั่งวนซ้ำแบบมีเงื่อนไข while Loop</h3>
+          <p>การใช้ while Loop เพื่อรอเหตุการณ์หรือแจ้งเตือนต่อเนื่อง พร้อมการอ่านค่าเซนเซอร์/ปุ่มภายในลูปเพื่อให้ออกจากลูปได้อย่างปลอดภัยไม่ค้าง</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 3: What to Review (Weeks 1-5) -->
+    <section class="card">
+      <div class="section-head">
+        <div class="section-icon" style="background: var(--indigo-bg); color: var(--indigo-tx);">
+          <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
+            <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>
+          </svg>
+        </div>
+        <div>
+          <h2>3. หัวข้อที่ควรทบทวนก่อนเข้าห้องสอบ (สัปดาห์ที่ 1–5)</h2>
+          <p class="sub-desc">สรุปสิ่งสำคัญจากบทเรียนที่ผ่านมาซึ่งควรกลับไปฝึกซ้อมให้คล่องก่อนวันสอบ</p>
+        </div>
+      </div>
+
+      <div class="review-list">
+        <div class="review-row">
+          <span class="week-pill">สัปดาห์ที่ 1–2</span>
+          <div>
+            <h3>พื้นฐานบอร์ด Arduino และ Digital Output บน Tinkercad</h3>
+            <p>ทบทวนโครงสร้างฟังก์ชัน void setup() กับ void loop(), ขาพินดิจิทัล, การต่อ LED + ตัวต้านทาน 220 โอห์มให้ถูกขั้ว (ขาสั้นเข้า GND), คำสั่ง pinMode, digitalWrite, delay และการใช้ Serial.begin(9600)</p>
+          </div>
+        </div>
+
+        <div class="review-row">
+          <span class="week-pill">สัปดาห์ที่ 3</span>
+          <div>
+            <h3>Push Button, State Machine และ Piezo Buzzer</h3>
+            <p>ทบทวนการต่อปุ่มกดแบบ INPUT_PULLUP (กด = LOW, ปล่อย = HIGH), การเช็กขอบขาลง (prevBtn กับ currBtn) ร่วมกับ delay กันเด้ง, การสลับ State และการใช้ tone() คู่กับ noTone()</p>
+          </div>
+        </div>
+
+        <div class="review-row">
+          <span class="week-pill">สัปดาห์ที่ 4</span>
+          <div>
+            <h3>คำสั่งวนซ้ำ for Loop ร่วมกับตัวแปรควบคุมหลายปุ่ม</h3>
+            <p>ทบทวนการประกาศ Array เก็บขา LED หลายดวง, การเขียน for Loop เดินหน้า-ถอยหลัง-แสดงผลตามจำนวนตัวแปร และการแบ่งหน้าที่ปุ่มกดให้ทำงานร่วมกันโดยไม่ตีกัน</p>
+          </div>
+        </div>
+
+        <div class="review-row">
+          <span class="week-pill">สัปดาห์ที่ 5</span>
+          <div>
+            <h3>Ultrasonic Sensor (HC-SR04) และ while Loop แบบปลอดภัย</h3>
+            <p>ทบทวนหลักการปล่อยคลื่น TRIG และรับเวลาสะท้อน ECHO ด้วย pulseIn(), การแปลงเวลาเป็นเซนติเมตร, และการอัปเดตระยะทางพร้อมตรวจปุ่มภายใน while Loop เพื่อไม่ให้ติด Infinite Loop</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="prep-note">
+        <strong>คำแนะนำก่อนสอบ:</strong> ซ้อมต่อวงจรและลองเขียนเงื่อนไขด้วยตนเองบน Tinkercad ตั้งแต่โจทย์ง่าย (5 คะแนน) ไปจนถึงโจทย์ผสม (10–20 คะแนน) เพื่อวางแผนเลือกข้อที่ถนัดให้ได้ครบ 20 คะแนนภายในเวลาสอบ
+      </div>
+    </section>
+
+    <footer>
+      รายวิชา 21901-2007 เทคโนโลยีระบบสมองกลฝังตัวและไอโอที • เอกสารแจ้งขอบเขตและแนวข้อสอบกลางภาคปฏิบัติ
+    </footer>
+  </div>
+</body>
+</html>

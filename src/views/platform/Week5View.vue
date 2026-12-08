@@ -2196,7 +2196,7 @@ const quizQuestions = [
       match-subtitle="คลิกจับคู่ระหว่างคำสั่งหรือสาขาในแถบซ้าย กับคำอธิบายในแถบขวาให้ครบทั้ง 6 คู่"
       match-tab-label="มินิเกมที่ 2: จับคู่ Branch &amp; Git Flow" :match-left-terms="matchLeftTerms"
       :match-right-defs="matchRightDefs"
-      quiz-title="แบบทดสอบวัดความรู้หลังเรียน สัปดาห์ที่ 5 (Post-test: Git Branching &amp; Git Flow)"
+      quiz-title="แบบทดสอบหลังเรียน สัปดาห์ที่ 5: Git Branching &amp; Git Flow"
       :quiz-questions="quizQuestions" />
 
     <!-- Assignment Section -->

@@ -1,5 +1,6 @@
 <script setup>
-import { ref, computed, onMounted, watch, defineAsyncComponent } from 'vue'
+import { ref, computed, onMounted, watch, defineAsyncComponent, nextTick } from 'vue'
+import { useRoute } from 'vue-router'
 import {
   Gamepad2,
   FileSpreadsheet,
@@ -163,7 +164,7 @@ const resolvedMatchTitle = computed(() => {
 })
 
 const resolvedQuizTitle = computed(() => {
-  return props.quizTitle || `แบบทดสอบหลังเรียน (Post-test): ${resolvedWeekTitle.value}`
+  return props.quizTitle || `แบบทดสอบหลังเรียน: ${resolvedWeekTitle.value}`
 })
 
 const weekGames = computed(() => {
@@ -188,11 +189,31 @@ const studentNorm = computed(() => {
   return calculateNormalizedScore(studentWeekScores.value, weekGames.value)
 })
 
+const route = useRoute()
+const gameCenterRef = ref(null)
+
+const scrollToGameCenterIfHash = async () => {
+  if (route.hash === '#game-center-section') {
+    await nextTick()
+    setTimeout(() => {
+      gameCenterRef.value?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    }, 180)
+  }
+}
+
 onMounted(() => {
   if (props.courseId && props.week) {
     fetchGameScores(props.courseId, props.week)
   }
+  scrollToGameCenterIfHash()
 })
+
+watch(
+  () => route.hash,
+  () => {
+    scrollToGameCenterIfHash()
+  }
+)
 
 watch(
   () => [props.courseId, props.week],
@@ -205,7 +226,7 @@ watch(
 </script>
 
 <template>
-  <section class="space-y-6">
+  <section ref="gameCenterRef" id="game-center-section" class="space-y-6 scroll-mt-6">
     <!-- Header & Teacher Scoreboard Button -->
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
       <div class="flex items-center gap-3">

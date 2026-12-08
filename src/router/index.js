@@ -62,6 +62,21 @@ const router = createRouter({
           component: () => import('../views/database/Week6View.vue')
         },
         {
+          path: 'course/31901-2007/week/7',
+          name: 'database-week7',
+          component: () => import('../views/database/Week7View.vue')
+        },
+        {
+          path: 'course/31901-2007/midterm-guide',
+          name: 'database-midterm-guide',
+          component: () => import('../views/database/MidtermGuideView.vue')
+        },
+        {
+          path: 'course/31901-2007/midterm-review',
+          name: 'database-midterm-review',
+          component: () => import('../views/database/MidtermReviewView.vue')
+        },
+        {
           path: 'course/21901-2012/week/1',
           name: 'platform-week1',
           component: () => import('../views/platform/Week1View.vue')
@@ -112,6 +127,16 @@ const router = createRouter({
           component: () => import('../views/analysis/Week5View.vue')
         },
         {
+          path: 'course/31901-2012/midterm-guide',
+          name: 'data-analysis-midterm-guide',
+          component: () => import('../views/analysis/MidtermGuideView.vue')
+        },
+        {
+          path: 'course/31901-2012/midterm-review',
+          name: 'data-analysis-midterm-review',
+          component: () => import('../views/analysis/MidtermReviewView.vue')
+        },
+        {
           path: 'course/21901-2007/week/1',
           name: 'iot-week1',
           component: () => import('../views/iot/Week1View.vue')
@@ -135,6 +160,11 @@ const router = createRouter({
           path: 'course/21901-2007/week/5',
           name: 'iot-week5',
           component: () => import('../views/iot/Week5View.vue')
+        },
+        {
+          path: 'course/21901-2007/week/9',
+          name: 'iot-week9',
+          component: () => import('../views/iot/Week9View.vue')
         },
         {
           path: 'course/:id/classmates',
@@ -236,6 +266,12 @@ const router = createRouter({
           name: 'submission-analytics',
           component: () => import('../views/SubmissionAnalyticsView.vue'),
           meta: { requiresMainTeacher: true }
+        },
+        {
+          path: 'ai-exam-grader',
+          name: 'ai-exam-grader',
+          component: () => import('../views/AiExamGraderView.vue'),
+          meta: { requiresTeacher: true }
         }
       ]
     }

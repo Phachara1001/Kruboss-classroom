@@ -3,6 +3,7 @@ import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { BookOpen, Star, Clock, ChevronRight, Lock, X, ChevronLeft, Users, Wrench, Award, CheckCircle2, AlertCircle, FileText, Eye, Sparkles } from '@lucide/vue'
 import { useRouter, useRoute } from 'vue-router'
 import { courses } from '../data/courses'
+import { API_BASE_URL } from '@/config/api'
 import StudentRankCard from '@/components/StudentRankCard.vue'
 import { fetchAllCourseData, submissionsStore, courseAssignments, gradesStore } from '../data/gradesStore'
 import { authUser } from '../data/authStore'
@@ -42,6 +43,7 @@ const effectiveStudentId = computed(() => {
 })
 
 const getTopicAssignment = (topic) => {
+  if (!topic?.weekNumber) return null
   const assignments = courseAssignments[course.value?.id] || []
   return assignments.find(a => a.week === topic.weekNumber || a.id === `asm-${topic.weekNumber}`) || null
 }
@@ -105,18 +107,88 @@ const getSubmissionStatus = (topic) => {
     }
   }
 
-  const isExam = topic.id?.includes('สอบ') || topic.name?.includes('สอบ')
+  if (isGuideTopic(topic)) {
+    return {
+      hasAssignment: false,
+      isExam: false,
+      isGuide: true
+    }
+  }
+
+  const isExam = isExamTopic(topic)
   return {
     hasAssignment: false,
-    isExam
+    isExam,
+    isGuide: false
   }
+}
+
+const isGuideTopic = (topic) => {
+  return topic?.examType === 'midterm_guide' || topic?.id === 'แนวข้อสอบกลางภาค'
+}
+
+const isExamTopic = (topic) => {
+  if (isGuideTopic(topic)) return false
+  return topic?.examType === 'midterm' || topic?.examType === 'final' || topic?.id === 'สอบกลางภาค' || topic?.id === 'สอบปลายภาค' || topic?.id?.includes('สอบ')
+}
+
+const iotMidtermOpen = ref(null)
+const midtermReviewOpen = ref(null)
+
+const isIotMidtermCard = (topic) => {
+  return course.value?.id === '21901-2007' && topic?.examType === 'midterm'
+}
+
+const isMidtermReviewCard = (topic) => {
+  return ['31901-2007', '31901-2012'].includes(course.value?.id) && topic?.examType === 'midterm'
+}
+
+const fetchIotMidtermStatus = async (courseId) => {
+  if (courseId !== '21901-2007') {
+    iotMidtermOpen.value = null
+  } else {
+    try {
+      const res = await fetch(`${API_BASE_URL}/exam/21901-2007/midterm/status?_t=${Date.now()}`)
+      const data = await res.json().catch(() => ({}))
+      if (res.ok && data?.success) {
+        iotMidtermOpen.value = Boolean(data.isOpen)
+      } else {
+        iotMidtermOpen.value = null
+      }
+    } catch {
+      iotMidtermOpen.value = null
+    }
+  }
+
+  if (['31901-2007', '31901-2012'].includes(courseId)) {
+    try {
+      const res = await fetch(`${API_BASE_URL}/exam-review/${courseId}/midterm/status?_t=${Date.now()}`)
+      const data = await res.json().catch(() => ({}))
+      if (res.ok && data?.success) {
+        midtermReviewOpen.value = Boolean(data.isOpen)
+      } else {
+        midtermReviewOpen.value = null
+      }
+    } catch {
+      midtermReviewOpen.value = null
+    }
+  } else {
+    midtermReviewOpen.value = null
+  }
+}
+
+const getTopicBadgeLabel = (topic) => {
+  if (isGuideTopic(topic)) return 'แนวข้อสอบกลางภาค'
+  if (topic?.examType === 'midterm' || topic?.id === 'สอบกลางภาค') return 'สอบกลางภาค'
+  if (topic?.examType === 'final' || topic?.id === 'สอบปลายภาค') return 'สอบปลายภาค'
+  return topic?.id || ''
 }
 
 const loadCourseTestRecords = async (courseId) => {
   if (!courseId) return
   const currentCourse = courses.find(c => c.id === courseId)
   if (!currentCourse || !Array.isArray(currentCourse.topics)) return
-  const openWeeks = currentCourse.topics.filter(t => t.isOpen).map(t => t.weekNumber)
+  const openWeeks = currentCourse.topics.filter(t => t.isOpen && t.weekNumber).map(t => t.weekNumber)
   try {
     await Promise.all(
       openWeeks.map(w => Promise.all([
@@ -133,6 +205,7 @@ onMounted(() => {
   if (course.value?.id) {
     fetchAllCourseData(course.value.id)
     loadCourseTestRecords(course.value.id)
+    fetchIotMidtermStatus(course.value.id)
   }
 })
 
@@ -140,6 +213,7 @@ watch(() => route.params.id, (newId) => {
   if (newId) {
     fetchAllCourseData(newId)
     loadCourseTestRecords(newId)
+    fetchIotMidtermStatus(newId)
   }
 })
 
@@ -147,6 +221,7 @@ const showModal = ref(false)
 const selectedTopic = ref(null)
 const showPreTestModal = ref(false)
 const targetTopicForPreTest = ref(null)
+const pendingHashAfterPreTest = ref('')
 
 watch(showModal, (isOpen) => {
   if (typeof document !== 'undefined') {
@@ -160,19 +235,23 @@ onUnmounted(() => {
   }
 })
 
-const handleTopicClick = (topic) => {
+const handleTopicClick = (topic, hash = '') => {
   if (topic.isOpen) {
     // If student user, check if pre-test has been completed
     if (!effectiveIsTeacher.value && !topic.noPrePostTest) {
       const studentId = effectiveStudentId.value
       const preRec = getStudentTestRecord(course.value.id, topic.weekNumber, studentId, 'pre')
       if (!preRec) {
+        pendingHashAfterPreTest.value = hash || ''
         targetTopicForPreTest.value = topic
         showPreTestModal.value = true
         return
       }
     }
-    router.push(`/course/${course.value.id}/week/${topic.weekNumber}`)
+    router.push({
+      path: topic.routePath || `/course/${course.value.id}/week/${topic.weekNumber}`,
+      hash: hash || undefined
+    })
   } else {
     selectedTopic.value = topic
     showModal.value = true
@@ -181,16 +260,74 @@ const handleTopicClick = (topic) => {
 
 const openPreTestModal = (topic, e) => {
   if (e) e.stopPropagation()
+  pendingHashAfterPreTest.value = ''
   targetTopicForPreTest.value = topic
   showPreTestModal.value = true
+}
+
+const openGameCenterSection = (topic, e) => {
+  if (e) e.stopPropagation()
+  if (!topic?.isOpen) {
+    selectedTopic.value = topic
+    showModal.value = true
+    return
+  }
+  router.push({
+    path: `/course/${course.value.id}/week/${topic.weekNumber}`,
+    hash: '#game-center-section'
+  })
 }
 
 const onPreTestProceed = () => {
   if (targetTopicForPreTest.value) {
     const weekNum = targetTopicForPreTest.value.weekNumber
+    const hash = pendingHashAfterPreTest.value || undefined
+    pendingHashAfterPreTest.value = ''
     showPreTestModal.value = false
-    router.push(`/course/${course.value.id}/week/${weekNum}`)
+    router.push({
+      path: `/course/${course.value.id}/week/${weekNum}`,
+      hash
+    })
   }
+}
+
+const getTopicTestStatus = (topic) => {
+  const courseId = course.value?.id
+  const week = topic?.weekNumber
+  const sId = effectiveStudentId.value
+  const altId = !isPreviewingStudent.value && authUser.value?.id && authUser.value.id !== sId ? authUser.value.id : null
+
+  const pre = sId
+    ? getStudentTestRecord(courseId, week, sId, 'pre') || (altId ? getStudentTestRecord(courseId, week, altId, 'pre') : null)
+    : null
+  const post = sId
+    ? getStudentTestRecord(courseId, week, sId, 'post') || (altId ? getStudentTestRecord(courseId, week, altId, 'post') : null)
+    : null
+
+  return {
+    preDone: !!pre,
+    preScore: pre?.score ?? null,
+    preMax: pre?.maxScore || 10,
+    postDone: !!post,
+    postScore: post?.score ?? null,
+    postMax: post?.maxScore || 10
+  }
+}
+
+const getClassTestStats = (topic, type = 'pre') => {
+  const courseId = course.value?.id
+  const week = topic?.weekNumber
+  const total = courseStudents.value.length || 0
+  if (!courseId || !week) return { count: 0, total }
+
+  let count = 0
+  courseStudents.value.forEach((s) => {
+    const sId = s.studentId || s.id
+    if (sId && getStudentTestRecord(courseId, week, sId, type)) {
+      count++
+    }
+  })
+  return { count, total }
 }
 
 const closeModal = () => {
@@ -311,10 +448,12 @@ const closeModal = () => {
 
           <div class="absolute bottom-4 left-4 right-4 text-white flex items-center justify-between gap-2">
             <span :class="[
-              'px-3 py-1 backdrop-blur-md rounded-lg text-sm font-bold border border-white/20 shadow-sm shrink-0',
-              (effectiveIsTeacher && topic.id.includes('สอบ')) ? 'bg-red-600/80' : 'bg-black/40'
+              'px-3 py-1 backdrop-blur-md rounded-lg text-sm font-bold border border-white/20 shadow-sm shrink-0 inline-flex items-center gap-1.5',
+              isGuideTopic(topic) ? 'bg-amber-600/90' : (isExamTopic(topic) ? 'bg-red-600/80' : 'bg-black/40')
             ]">
-              {{ (!effectiveIsTeacher && !topic.isOpen) ? topic.id : topic.id }}
+              <FileText v-if="isGuideTopic(topic)" class="w-4 h-4 text-amber-100 shrink-0" />
+              <Star v-else-if="isExamTopic(topic)" class="w-4 h-4 fill-amber-300 text-amber-300 shrink-0" />
+              <span>{{ getTopicBadgeLabel(topic) }}</span>
             </span>
 
             <!-- Top Banner Indicator: Student View (Only show for open topics to avoid spoilers) -->
@@ -393,7 +532,26 @@ const closeModal = () => {
 
                 <!-- No Assignment or Locked in Student View -->
                 <div v-else class="text-xs text-stone-400 font-medium">
-                  <span v-if="topic.isOpen && getSubmissionStatus(topic).isExam" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-rose-50 text-rose-600 text-[11px] font-bold border border-rose-200">
+                  <span v-if="topic.isOpen && getSubmissionStatus(topic).isGuide" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-50 text-amber-800 text-[11px] font-bold border border-amber-200">
+                    เอกสารแนวข้อสอบ
+                  </span>
+                  <span v-else-if="topic.isOpen && isIotMidtermCard(topic) && iotMidtermOpen === true"
+                    class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-emerald-50 text-emerald-700 text-[11px] font-bold border border-emerald-200">
+                    กำลังเปิดสอบ
+                  </span>
+                  <span v-else-if="topic.isOpen && isIotMidtermCard(topic) && iotMidtermOpen === false"
+                    class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-amber-50 text-amber-800 text-[11px] font-bold border border-amber-200">
+                    <Lock class="w-3 h-3" /> รอครูเปิดสอบ
+                  </span>
+                  <span v-else-if="topic.isOpen && isMidtermReviewCard(topic) && midtermReviewOpen === true"
+                    class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-emerald-50 text-emerald-700 text-[11px] font-bold border border-emerald-200">
+                    เปิดเฉลยแล้ว
+                  </span>
+                  <span v-else-if="topic.isOpen && isMidtermReviewCard(topic) && midtermReviewOpen === false"
+                    class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-amber-50 text-amber-800 text-[11px] font-bold border border-amber-200">
+                    <Lock class="w-3 h-3" /> รอครูเปิดเฉลย
+                  </span>
+                  <span v-else-if="topic.isOpen && getSubmissionStatus(topic).isExam" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-rose-50 text-rose-600 text-[11px] font-bold border border-rose-200">
                     สอบเก็บคะแนน
                   </span>
                   <span v-else-if="topic.isOpen" class="text-stone-400 text-[11px]">
@@ -412,6 +570,85 @@ const closeModal = () => {
                   <span>ส่งแล้ว {{ getAssignmentSubmissionStats(topic).count }}/{{ getAssignmentSubmissionStats(topic).total }} คน</span>
                 </span>
               </div>
+              <div v-else-if="effectiveIsTeacher && isIotMidtermCard(topic) && iotMidtermOpen !== null">
+                <span v-if="iotMidtermOpen" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                  กำลังเปิดสอบ
+                </span>
+                <span v-else class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold bg-amber-50 text-amber-800 border border-amber-200">
+                  <Lock class="w-3.5 h-3.5 text-amber-600" /> รอครูเปิดสอบ
+                </span>
+              </div>
+              <div v-else-if="effectiveIsTeacher && isMidtermReviewCard(topic) && midtermReviewOpen !== null">
+                <span v-if="midtermReviewOpen" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                  เปิดเฉลยแล้ว
+                </span>
+                <span v-else class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold bg-amber-50 text-amber-800 border border-amber-200">
+                  <Lock class="w-3.5 h-3.5 text-amber-600" /> รอครูเปิดเฉลย
+                </span>
+              </div>
+            </div>
+
+            <!-- Test Status Row (Pre & Post Tests in clear Thai) -->
+            <div v-if="topic.isOpen && !topic.noPrePostTest" class="flex flex-wrap items-center gap-2 mb-3">
+              <template v-if="!effectiveIsTeacher">
+                <!-- แบบทดสอบก่อนเรียน -->
+                <button
+                  type="button"
+                  @click.stop="openPreTestModal(topic, $event)"
+                  class="px-2.5 py-1.5 rounded-xl text-xs font-bold border transition-all inline-flex items-center gap-1.5 cursor-pointer shadow-2xs"
+                  :class="getTopicTestStatus(topic).preDone
+                    ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border-emerald-300'
+                    : 'bg-amber-50 hover:bg-amber-100 text-amber-800 border-amber-300'"
+                  :title="getTopicTestStatus(topic).preDone ? 'ทำแบบทดสอบก่อนเรียนแล้ว (คลิกเพื่อดูคะแนนหรือทบทวน)' : 'คลิกเพื่อทำแบบทดสอบก่อนเรียน'"
+                >
+                  <CheckCircle2 v-if="getTopicTestStatus(topic).preDone" class="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                  <AlertCircle v-else class="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                  <span>แบบทดสอบก่อนเรียน</span>
+                  <span class="text-[11px] font-extrabold">
+                    {{ getTopicTestStatus(topic).preDone ? `• ทำแล้ว (${getTopicTestStatus(topic).preScore}/${getTopicTestStatus(topic).preMax})` : '• ยังไม่ได้ทำ' }}
+                  </span>
+                </button>
+
+                <!-- แบบทดสอบหลังเรียน -->
+                <button
+                  type="button"
+                  @click.stop="openGameCenterSection(topic, $event)"
+                  class="px-2.5 py-1.5 rounded-xl text-xs font-bold border transition-all inline-flex items-center gap-1.5 cursor-pointer shadow-2xs"
+                  :class="getTopicTestStatus(topic).postDone
+                    ? 'bg-sky-50 hover:bg-sky-100 text-sky-700 border-sky-300'
+                    : 'bg-stone-100 hover:bg-stone-200 text-stone-600 border-stone-300'"
+                  :title="getTopicTestStatus(topic).postDone ? 'ทำแบบทดสอบหลังเรียนแล้ว (คลิกเพื่อไปยังส่วนมินิเกมและแบบทดสอบหลังเรียน)' : 'ยังไม่ได้ทำแบบทดสอบหลังเรียน (คลิกเพื่อไปยังส่วนมินิเกมในบทเรียน)'"
+                >
+                  <CheckCircle2 v-if="getTopicTestStatus(topic).postDone" class="w-3.5 h-3.5 text-sky-600 shrink-0" />
+                  <Clock v-else class="w-3.5 h-3.5 text-stone-400 shrink-0" />
+                  <span>แบบทดสอบหลังเรียน</span>
+                  <span class="text-[11px] font-extrabold">
+                    {{ getTopicTestStatus(topic).postDone ? `• ทำแล้ว (${getTopicTestStatus(topic).postScore}/${getTopicTestStatus(topic).postMax})` : '• ยังไม่ได้ทำ' }}
+                  </span>
+                </button>
+              </template>
+
+              <!-- Teacher View Test Completion Stats -->
+              <template v-else>
+                <button
+                  type="button"
+                  @click.stop="openPreTestModal(topic, $event)"
+                  class="px-2.5 py-1.5 rounded-xl text-xs font-bold bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200 transition-colors inline-flex items-center gap-1.5 cursor-pointer"
+                  title="เปิดดูข้อสอบแบบทดสอบก่อนเรียน"
+                >
+                  <Sparkles class="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                  <span>แบบทดสอบก่อนเรียน ({{ getClassTestStats(topic, 'pre').count }}/{{ getClassTestStats(topic, 'pre').total }} คน)</span>
+                </button>
+                <button
+                  type="button"
+                  @click.stop="openGameCenterSection(topic, $event)"
+                  class="px-2.5 py-1.5 rounded-xl text-xs font-bold bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 transition-colors inline-flex items-center gap-1.5 cursor-pointer"
+                  title="เข้าสู่ส่วนมินิเกมและแบบทดสอบหลังเรียน"
+                >
+                  <Award class="w-3.5 h-3.5 text-sky-600 shrink-0" />
+                  <span>แบบทดสอบหลังเรียน ({{ getClassTestStats(topic, 'post').count }}/{{ getClassTestStats(topic, 'post').total }} คน)</span>
+                </button>
+              </template>
             </div>
 
             <div class="flex items-center justify-between gap-2">
@@ -419,16 +656,6 @@ const closeModal = () => {
                 <span class="flex items-center gap-1.5 text-gray-500 text-sm font-medium">
                   <Clock class="w-4 h-4" /> 3 ชม.
                 </span>
-                <button
-                  v-if="topic.isOpen && !topic.noPrePostTest"
-                  type="button"
-                  @click.stop="openPreTestModal(topic, $event)"
-                  class="px-2.5 py-1 rounded-lg text-xs font-bold bg-teal-50 hover:bg-teal-100 text-teal-700 border border-teal-200 transition-colors flex items-center gap-1 cursor-pointer"
-                  title="ทำแบบทดสอบก่อนเรียน (Pre-test)"
-                >
-                  <Sparkles class="w-3.5 h-3.5 text-amber-500" />
-                  <span>Pre-test</span>
-                </button>
               </div>
               <div
                 :class="['font-bold flex items-center gap-1 text-sm px-4 py-2 rounded-xl transition-colors',

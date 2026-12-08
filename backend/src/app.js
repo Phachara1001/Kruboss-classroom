@@ -7,6 +7,22 @@ const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 const multer = require("multer");
 const { minioClient, ensureBucket } = require("./minioClient");
+const {
+  IOT_MIDTERM_COURSE_ID,
+  IOT_MIDTERM_GATE_ASSIGNMENT_ID,
+  IOT_MIDTERM_PROBLEMS,
+  parseExamGateMeta,
+} = require("./iotMidtermBank");
+const {
+  getMidtermReviewBank,
+  parseReviewGateMeta,
+} = require("./midtermAnswerBank");
+const {
+  SUPPORTED_MODELS,
+  DEFAULT_MODEL,
+  listAvailableGeminiModels,
+  gradeExamPdfWithGemini,
+} = require("./aiExamGrader");
 require("dotenv").config();
 
 const app = express();
@@ -47,6 +63,28 @@ function isMainTeacherRole(user) {
     return true;
   }
   return ["boss", "admin", "teacher", "0000"].includes(id);
+}
+
+function canViewCourseExamAsTeacher(user, courseId) {
+  if (!user) return false;
+  if (isMainTeacherRole(user)) return true;
+  if (isSubjectTeacherRole(user)) {
+    return Array.isArray(user.courseIds) && user.courseIds.includes(courseId);
+  }
+  return false;
+}
+
+function canControlCourseExam(user, courseId) {
+  if (!user) return false;
+  if (isMainTeacherRole(user)) return true;
+  if (isSubjectTeacherRole(user)) {
+    return (
+      Boolean(user.canGrade) &&
+      Array.isArray(user.courseIds) &&
+      user.courseIds.includes(courseId)
+    );
+  }
+  return false;
 }
 
 function serializeAuthUser(user) {
@@ -1607,6 +1645,13 @@ app.post("/api/assignment-settings", async (req, res) => {
       });
     }
 
+    if (String(assignmentId).startsWith("exam-gate-")) {
+      return res.status(403).json({
+        success: false,
+        error: "Reserved exam gate setting cannot be modified via this endpoint",
+      });
+    }
+
     const payload = {
       workType: settings.workType || "individual",
       pairingMode: settings.pairingMode || "manual",
@@ -2837,6 +2882,456 @@ app.delete("/api/questions/:id", async (req, res) => {
     res.status(500).json({ success: false, error: err.message });
   }
 });
+
+// ==========================================
+// 11. EXAM GATE & PROTECTED QUESTIONS (IoT Midterm)
+// ==========================================
+let iotMidtermGateFallback = {
+  isOpen: false,
+  openedAt: null,
+  closedAt: null,
+  updatedBy: null,
+};
+
+async function readIotMidtermGate() {
+  try {
+    const record = await prisma.assignmentSetting.findUnique({
+      where: {
+        courseId_assignmentId: {
+          courseId: IOT_MIDTERM_COURSE_ID,
+          assignmentId: IOT_MIDTERM_GATE_ASSIGNMENT_ID,
+        },
+      },
+    });
+    const meta = parseExamGateMeta(record);
+    iotMidtermGateFallback = meta;
+    return meta;
+  } catch (err) {
+    console.warn("readIotMidtermGate fallback:", err.message);
+    return iotMidtermGateFallback;
+  }
+}
+
+app.get("/api/exam/21901-2007/midterm/status", async (req, res) => {
+  const gate = await readIotMidtermGate();
+  res.json({
+    success: true,
+    isOpen: gate.isOpen,
+    openedAt: gate.openedAt,
+    closedAt: gate.closedAt,
+    updatedBy: gate.updatedBy,
+  });
+});
+
+app.get("/api/exam/21901-2007/midterm", requireAuth, async (req, res) => {
+  const gate = await readIotMidtermGate();
+  const isTeacherViewer = canViewCourseExamAsTeacher(
+    req.user,
+    IOT_MIDTERM_COURSE_ID,
+  );
+  const canControl = canControlCourseExam(req.user, IOT_MIDTERM_COURSE_ID);
+
+  res.json({
+    success: true,
+    isOpen: gate.isOpen,
+    canControl,
+    isTeacherViewer,
+    openedAt: gate.openedAt,
+    closedAt: gate.closedAt,
+    updatedBy: gate.updatedBy,
+    problems: isTeacherViewer || gate.isOpen ? IOT_MIDTERM_PROBLEMS : [],
+  });
+});
+
+app.post(
+  "/api/exam/21901-2007/midterm/status",
+  requireAuth,
+  async (req, res) => {
+    if (!canControlCourseExam(req.user, IOT_MIDTERM_COURSE_ID)) {
+      return res
+        .status(403)
+        .json({ success: false, message: "สิทธิ์เฉพาะครูผู้สอนเท่านั้น" });
+    }
+
+    const nextOpen = Boolean(req.body?.isOpen);
+    const current = await readIotMidtermGate();
+    const nowIso = new Date().toISOString();
+    const nextMeta = {
+      isOpen: nextOpen,
+      openedAt: nextOpen ? nowIso : current.openedAt,
+      closedAt: nextOpen ? null : nowIso,
+      updatedBy: req.user.name || req.user.studentId || "teacher",
+    };
+
+    try {
+      await prisma.assignmentSetting.upsert({
+        where: {
+          courseId_assignmentId: {
+            courseId: IOT_MIDTERM_COURSE_ID,
+            assignmentId: IOT_MIDTERM_GATE_ASSIGNMENT_ID,
+          },
+        },
+        update: {
+          workType: nextOpen ? "open" : "closed",
+          customDescription: JSON.stringify(nextMeta),
+          maxScore: 20,
+          targetClassroom: "all",
+        },
+        create: {
+          courseId: IOT_MIDTERM_COURSE_ID,
+          assignmentId: IOT_MIDTERM_GATE_ASSIGNMENT_ID,
+          workType: nextOpen ? "open" : "closed",
+          customDescription: JSON.stringify(nextMeta),
+          maxScore: 20,
+          targetClassroom: "all",
+        },
+      });
+    } catch (err) {
+      console.error("Failed to persist IoT midterm gate in DB:", err.message);
+      return res.status(500).json({
+        success: false,
+        message: "ไม่สามารถบันทึกสถานะข้อสอบลงฐานข้อมูลได้",
+      });
+    }
+
+    iotMidtermGateFallback = nextMeta;
+
+    return res.json({
+      success: true,
+      ...nextMeta,
+      canControl: true,
+      isTeacherViewer: true,
+      problems: IOT_MIDTERM_PROBLEMS,
+    });
+  },
+);
+
+// ==========================================
+// 12. MIDTERM SCORE & ANSWER KEY REVIEW GATE (31901-2007 & 31901-2012)
+// ==========================================
+const midtermReviewGateFallback = {};
+
+async function readMidtermReviewGate(courseId) {
+  const bank = getMidtermReviewBank(courseId);
+  const defaultMeta = {
+    isOpen: false,
+    openedAt: null,
+    closedAt: null,
+    updatedBy: null,
+  };
+  if (!bank) return defaultMeta;
+
+  try {
+    const record = await prisma.assignmentSetting.findUnique({
+      where: {
+        courseId_assignmentId: {
+          courseId,
+          assignmentId: bank.gateAssignmentId,
+        },
+      },
+    });
+    const meta = parseReviewGateMeta(record);
+    midtermReviewGateFallback[courseId] = meta;
+    return meta;
+  } catch (err) {
+    console.warn(`readMidtermReviewGate(${courseId}) fallback:`, err.message);
+    return midtermReviewGateFallback[courseId] || defaultMeta;
+  }
+}
+
+app.get("/api/exam-review/:courseId/midterm/status", async (req, res) => {
+  const courseId = String(req.params.courseId || "").trim();
+  const bank = getMidtermReviewBank(courseId);
+  if (!bank) {
+    return res
+      .status(404)
+      .json({ success: false, message: "ไม่พบข้อมูลเฉลยข้อสอบสำหรับรายวิชานี้" });
+  }
+  const gate = await readMidtermReviewGate(courseId);
+  res.json({
+    success: true,
+    isOpen: gate.isOpen,
+    openedAt: gate.openedAt,
+    closedAt: gate.closedAt,
+    updatedBy: gate.updatedBy,
+  });
+});
+
+app.get("/api/exam-review/:courseId/midterm", requireAuth, async (req, res) => {
+  const courseId = String(req.params.courseId || "").trim();
+  const bank = getMidtermReviewBank(courseId);
+  if (!bank) {
+    return res
+      .status(404)
+      .json({ success: false, message: "ไม่พบข้อมูลเฉลยข้อสอบสำหรับรายวิชานี้" });
+  }
+
+  const gate = await readMidtermReviewGate(courseId);
+  const isTeacherViewer = canViewCourseExamAsTeacher(req.user, courseId);
+  const canControl = canControlCourseExam(req.user, courseId);
+
+  res.json({
+    success: true,
+    isOpen: gate.isOpen,
+    canControl,
+    isTeacherViewer,
+    openedAt: gate.openedAt,
+    closedAt: gate.closedAt,
+    updatedBy: gate.updatedBy,
+    answerKey: isTeacherViewer || gate.isOpen ? bank : null,
+  });
+});
+
+app.post(
+  "/api/exam-review/:courseId/midterm/status",
+  requireAuth,
+  async (req, res) => {
+    const courseId = String(req.params.courseId || "").trim();
+    const bank = getMidtermReviewBank(courseId);
+    if (!bank) {
+      return res
+        .status(404)
+        .json({ success: false, message: "ไม่พบข้อมูลเฉลยข้อสอบสำหรับรายวิชานี้" });
+    }
+
+    if (!canControlCourseExam(req.user, courseId)) {
+      return res
+        .status(403)
+        .json({ success: false, message: "สิทธิ์เฉพาะครูผู้สอนเท่านั้น" });
+    }
+
+    const nextOpen = Boolean(req.body?.isOpen);
+    const current = await readMidtermReviewGate(courseId);
+    const nowIso = new Date().toISOString();
+    const nextMeta = {
+      isOpen: nextOpen,
+      openedAt: nextOpen ? nowIso : current.openedAt,
+      closedAt: nextOpen ? null : nowIso,
+      updatedBy: req.user.name || req.user.studentId || "teacher",
+    };
+
+    try {
+      await prisma.assignmentSetting.upsert({
+        where: {
+          courseId_assignmentId: {
+            courseId,
+            assignmentId: bank.gateAssignmentId,
+          },
+        },
+        update: {
+          workType: nextOpen ? "open" : "closed",
+          customDescription: JSON.stringify(nextMeta),
+          maxScore: 20,
+          targetClassroom: "all",
+        },
+        create: {
+          courseId,
+          assignmentId: bank.gateAssignmentId,
+          workType: nextOpen ? "open" : "closed",
+          customDescription: JSON.stringify(nextMeta),
+          maxScore: 20,
+          targetClassroom: "all",
+        },
+      });
+    } catch (err) {
+      console.error(
+        `Failed to persist review gate(${courseId}) in DB:`,
+        err.message,
+      );
+      return res.status(500).json({
+        success: false,
+        message: "ไม่สามารถบันทึกสถานะการเปิดเฉลยลงฐานข้อมูลได้",
+      });
+    }
+
+    midtermReviewGateFallback[courseId] = nextMeta;
+
+    return res.json({
+      success: true,
+      ...nextMeta,
+      canControl: true,
+      isTeacherViewer: true,
+      answerKey: bank,
+    });
+  },
+);
+
+// ==========================================
+// 13. AI PDF EXAM GRADER (Google Gemini API)
+// ==========================================
+const ALLOWED_EXAM_MIMES = new Set([
+  "application/pdf",
+  "image/jpeg",
+  "image/jpg",
+  "image/png",
+  "image/webp",
+]);
+
+app.get("/api/ai-grader/config", requireAuth, (req, res) => {
+  if (!isMainTeacherRole(req.user) && !isSubjectTeacherRole(req.user)) {
+    return res
+      .status(403)
+      .json({ success: false, message: "สิทธิ์เฉพาะครูผู้สอนเท่านั้น" });
+  }
+
+  return res.json({
+    success: true,
+    hasServerApiKey: Boolean(String(process.env.GEMINI_API_KEY || "").trim()),
+    defaultModel: DEFAULT_MODEL,
+    models: SUPPORTED_MODELS,
+  });
+});
+
+app.get("/api/ai-grader/models", requireAuth, async (req, res) => {
+  if (!isMainTeacherRole(req.user) && !isSubjectTeacherRole(req.user)) {
+    return res
+      .status(403)
+      .json({ success: false, message: "สิทธิ์เฉพาะครูผู้สอนเท่านั้น" });
+  }
+
+  const apiKey =
+    String(req.headers["x-gemini-api-key"] || "").trim() ||
+    String(process.env.GEMINI_API_KEY || "").trim();
+
+  if (!apiKey) {
+    return res.json({
+      success: true,
+      models: SUPPORTED_MODELS,
+      defaultModel: DEFAULT_MODEL,
+      source: "default",
+    });
+  }
+
+  try {
+    const { models } = await listAvailableGeminiModels(apiKey);
+    return res.json({
+      success: true,
+      models,
+      defaultModel: models.includes(DEFAULT_MODEL)
+        ? DEFAULT_MODEL
+        : models[0] || DEFAULT_MODEL,
+      source: "live",
+    });
+  } catch (err) {
+    return res.status(502).json({
+      success: false,
+      message: err.message || "ไม่สามารถดึงรายการโมเดลจาก Gemini API ได้",
+    });
+  }
+});
+
+app.post(
+  "/api/ai-grader/grade-pdf",
+  requireAuth,
+  upload.fields([
+    { name: "examPdf", maxCount: 1 },
+    { name: "answerKeyFile", maxCount: 1 },
+  ]),
+  async (req, res) => {
+    if (!isMainTeacherRole(req.user) && !isSubjectTeacherRole(req.user)) {
+      return res
+        .status(403)
+        .json({ success: false, message: "สิทธิ์เฉพาะครูผู้สอนเท่านั้น" });
+    }
+
+    const headerKey = String(req.headers["x-gemini-api-key"] || "").trim();
+    const envKey = String(process.env.GEMINI_API_KEY || "").trim();
+    const apiKey = headerKey || envKey;
+
+    if (!apiKey) {
+      return res.status(400).json({
+        success: false,
+        message:
+          "ยังไม่ได้ตั้งค่า GEMINI_API_KEY กรุณาเพิ่มในไฟล์ backend/.env หรือกรอกคีย์ในช่องตั้งค่า AI",
+      });
+    }
+
+    const examFile = req.files?.examPdf?.[0] || null;
+    const answerKeyFile = req.files?.answerKeyFile?.[0] || null;
+
+    if (!examFile) {
+      return res
+        .status(400)
+        .json({ success: false, message: "กรุณาอัปโหลดไฟล์ข้อสอบ PDF หรือรูปภาพ" });
+    }
+
+    const mime = String(examFile.mimetype || "").toLowerCase();
+    const ext = path.extname(examFile.originalname || "").toLowerCase();
+    const isAllowedExt = [".pdf", ".jpg", ".jpeg", ".png", ".webp"].includes(ext);
+    if (!ALLOWED_EXAM_MIMES.has(mime) && !isAllowedExt) {
+      return res.status(400).json({
+        success: false,
+        message: "รองรับเฉพาะไฟล์ .pdf, .jpg, .png หรือ .webp เท่านั้น",
+      });
+    }
+
+    if (examFile.size > 20 * 1024 * 1024) {
+      return res.status(400).json({
+        success: false,
+        message: "ขนาดไฟล์ข้อสอบต้องไม่เกิน 20 MB",
+      });
+    }
+
+    const mode = String(req.body?.mode || "31901-2007").trim();
+    const isBuiltIn = mode === "31901-2007" || mode === "31901-2012";
+    const targetCourseId = isBuiltIn
+      ? mode
+      : String(req.body?.targetCourseId || "").trim();
+
+    let roster = [];
+    try {
+      const users = await prisma.user.findMany({
+        select: {
+          studentId: true,
+          name: true,
+          classroom: true,
+          role: true,
+          courseIds: true,
+        },
+      });
+      roster = users.filter((u) => {
+        if (isMainTeacherRole(u) || isSubjectTeacherRole(u)) return false;
+        if (targetCourseId && Array.isArray(u.courseIds)) {
+          return u.courseIds.includes(targetCourseId);
+        }
+        return true;
+      });
+    } catch (dbErr) {
+      console.warn("AI Grader roster lookup fallback:", dbErr.message);
+    }
+
+    const startedAt = Date.now();
+    try {
+      const { result, matchedStudent, modelUsed } = await gradeExamPdfWithGemini({
+        apiKey,
+        model: String(req.body?.model || DEFAULT_MODEL).trim(),
+        mode: isBuiltIn ? mode : "custom",
+        examFile,
+        answerKeyFile,
+        customTitle: String(req.body?.customTitle || "").trim(),
+        customMaxScore: Number(req.body?.customMaxScore) || 20,
+        customRubricText: String(req.body?.customRubricText || "").trim(),
+        strictness: String(req.body?.strictness || "standard").trim(),
+        extraInstruction: String(req.body?.extraInstruction || "").trim(),
+        roster,
+      });
+
+      return res.json({
+        success: true,
+        result,
+        matchedStudent,
+        modelUsed,
+        durationMs: Date.now() - startedAt,
+      });
+    } catch (err) {
+      console.error("AI Exam Grader error:", err.message);
+      return res.status(502).json({
+        success: false,
+        message: err.message || "เกิดข้อผิดพลาดระหว่างให้ AI ตรวจข้อสอบ",
+      });
+    }
+  },
+);
 
 const PORT = process.env.PORT || 3000;
 app.listen(PORT, () => {

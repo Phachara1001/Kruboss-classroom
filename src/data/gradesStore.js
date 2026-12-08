@@ -95,6 +95,12 @@ export const courseAssignments = {
       title: "สอบย่อยปฏิบัติก่อนกลางภาค: ระบบฐานข้อมูลยืม-คืนหนังสือห้องสมุดบน Supabase (SQL Practical Exam)",
       maxScore: 10,
     },
+    {
+      id: "asm-7",
+      week: 7,
+      title: "ใบงานที่ 7: จดสรุปเตรียมสอบกลางภาค 1 แผ่น A4 (หน้า-หลัง) ส่งลิงก์ Google Drive",
+      maxScore: 5,
+    },
   ],
   "21901-2012": [
     {
@@ -1087,6 +1093,51 @@ export const updateGradeItem = async (courseId, studentId, field, score) => {
     });
   } catch (e) {
     console.error("Failed to sync grade item to API:", e);
+  }
+};
+
+// Update Midterm Breakdown (inside assignments[breakdownKey]) & Final Midterm Score (0..20)
+export const saveMidtermBreakdown = async (
+  courseId,
+  studentId,
+  breakdownKey,
+  breakdownData,
+  finalMidtermScore,
+) => {
+  const gradeKey = `${courseId}_${studentId}`;
+  if (!gradesStore.value[gradeKey]) {
+    gradesStore.value[gradeKey] = {
+      responsibility: 10,
+      assignments: {},
+      midterm: 0,
+      final: 0,
+    };
+  }
+  if (!gradesStore.value[gradeKey].assignments || typeof gradesStore.value[gradeKey].assignments !== "object") {
+    gradesStore.value[gradeKey].assignments = {};
+  }
+
+  const clampedMidterm = Math.min(
+    20,
+    Math.max(0, Math.round(Number(finalMidtermScore || 0) * 10) / 10),
+  );
+
+  gradesStore.value[gradeKey].assignments[breakdownKey] = breakdownData;
+  gradesStore.value[gradeKey].midterm = clampedMidterm;
+
+  try {
+    const res = await fetch(`${API_BASE_URL}/grades/${courseId}/${studentId}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(gradesStore.value[gradeKey]),
+    });
+    if (!res.ok) {
+      return { ok: false, error: `HTTP ${res.status}` };
+    }
+    return { ok: true };
+  } catch (e) {
+    console.error("Failed to sync midterm breakdown to API:", e);
+    return { ok: false, error: e.message || "Network error" };
   }
 };
 

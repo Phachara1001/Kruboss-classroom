@@ -17,8 +17,8 @@
             </div>
             <div>
               <div class="flex items-center space-x-2">
-                <span class="text-xs uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-emerald-800/60 text-emerald-100 border border-emerald-400/30">
-                  Pre-test แบบทดสอบก่อนเรียน
+                <span class="text-xs font-bold tracking-wider px-2.5 py-0.5 rounded-full bg-emerald-800/60 text-emerald-100 border border-emerald-400/30">
+                  แบบทดสอบก่อนเรียน
                 </span>
                 <span class="text-xs text-emerald-200">หน่วยที่ {{ week }}</span>
               </div>
@@ -58,7 +58,7 @@
               <AlertCircle class="w-8 h-8" />
             </div>
             <div class="space-y-1">
-              <h4 class="text-lg font-bold text-stone-800">ยังไม่มีข้อสอบ Pre-test ในหัวข้อนี้</h4>
+              <h4 class="text-lg font-bold text-stone-800">ยังไม่มีแบบทดสอบก่อนเรียนในหัวข้อนี้</h4>
               <p class="text-sm text-stone-500 max-w-md mx-auto">
                 ครูผู้สอนยังไม่ได้เพิ่มข้อสอบสำหรับสัปดาห์นี้ นักศึกษาสามารถเข้าสู่บทเรียนได้ทันที
               </p>
@@ -80,7 +80,7 @@
             <div class="space-y-2">
               <h4 class="text-xl font-bold text-stone-900">คุณทำแบบทดสอบก่อนเรียนนี้แล้ว</h4>
               <p class="text-sm text-stone-600">
-                ระบบได้บันทึกคะแนน Pre-test ครั้งแรกของคุณไว้แล้วอย่างปลอดภัย
+                ระบบได้บันทึกคะแนนแบบทดสอบก่อนเรียนครั้งแรกของคุณไว้แล้วอย่างปลอดภัย
               </p>
               <div class="inline-flex items-center space-x-4 bg-emerald-50 border border-emerald-200 px-6 py-3 rounded-xl">
                 <div>
@@ -123,10 +123,10 @@
             <div class="bg-amber-50 border border-amber-200 rounded-xl p-4 flex items-start space-x-3 text-xs sm:text-sm text-amber-900">
               <HelpCircle class="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
               <div>
-                <p class="font-bold">คำชี้แจงแบบทดสอบก่อนเรียน (Pre-test)</p>
+                <p class="font-bold">คำชี้แจงแบบทดสอบก่อนเรียน</p>
                 <p class="text-amber-800 mt-0.5">
                   แบบทดสอบนี้มีทั้งหมด {{ testQuestions.length }} ข้อ มีไว้เพื่อวัดระดับความรู้พื้นฐานก่อนเริ่มเรียน
-                  ตอบตามความเข้าใจจริง ไม่ต้องกังวลเรื่องคะแนน คะแนนนี้จะนำไปเปรียบเทียบกับ Post-test เพื่อดูพัฒนาการของคุณ
+                  ตอบตามความเข้าใจจริง ไม่ต้องกังวลเรื่องคะแนน คะแนนนี้จะนำไปเปรียบเทียบกับแบบทดสอบหลังเรียนเพื่อดูพัฒนาการของคุณ
                 </p>
               </div>
             </div>
@@ -226,7 +226,7 @@
                 <span>พร้อมสำหรับการเรียนรู้!</span>
               </p>
               <p class="text-emerald-800">
-                ตอนนี้คุณพร้อมเข้าสู่เนื้อหาบทเรียนแล้ว เมื่อเรียนจบอย่าลืมทำ Post-test ท้ายบท เพื่อสะสมเหรียญและวัดผลสัมฤทธิ์
+                ตอนนี้คุณพร้อมเข้าสู่เนื้อหาบทเรียนแล้ว เมื่อเรียนจบอย่าลืมทำแบบทดสอบหลังเรียนท้ายบท เพื่อสะสมเหรียญและวัดผลสัมฤทธิ์
               </p>
             </div>
 
@@ -267,7 +267,7 @@
             >
               <Loader2 v-if="isSubmitting" class="w-4 h-4 animate-spin" />
               <Send v-else class="w-4 h-4" />
-              <span>ส่งคำตอบ Pre-test</span>
+              <span>ส่งคำตอบแบบทดสอบก่อนเรียน</span>
             </button>
           </div>
         </div>
