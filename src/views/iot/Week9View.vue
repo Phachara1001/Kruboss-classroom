@@ -207,11 +207,22 @@ const getStudentCardSummary = (studentId) => {
   const rawTotal = bd?.rawTotal !== undefined ? Number(bd.rawTotal) : Number(rec?.midterm || 0)
 
   let scoredText = ''
+  let scoredItems = []
   if (bd?.scores && typeof bd.scores === 'object') {
-    const items = examProblems.value
-      .filter((p) => Number(bd.scores[p.id] || 0) > 0)
-      .map((p) => `ข้อ ${p.order} (${Number(bd.scores[p.id])})`)
-    scoredText = items.join(', ')
+    const matchedProblems = examProblems.value.filter((p) => Number(bd.scores[p.id] || 0) > 0)
+    scoredText = matchedProblems.map((p) => `ข้อ ${p.order} (${Number(bd.scores[p.id])})`).join(', ')
+    scoredItems = matchedProblems.map((p) => {
+      const val = Number(bd.scores[p.id])
+      return {
+        id: p.id,
+        order: p.order,
+        tier: p.tier,
+        tierLabel: p.tierLabel,
+        score: val,
+        maxPoints: p.points,
+        isFull: val >= p.points
+      }
+    })
   }
 
   return {
@@ -219,9 +230,21 @@ const getStudentCardSummary = (studentId) => {
     aiDetected,
     finalMidterm,
     rawTotal,
-    scoredText
+    scoredText,
+    scoredItems
   }
 }
+
+const studentCardItems = computed(() => {
+  return filteredStudents.value.map((s) => {
+    const id = s.studentId || s.id
+    return {
+      student: s,
+      id,
+      summary: getStudentCardSummary(id)
+    }
+  })
+})
 
 const selectStudentCard = (student) => {
   const id = student?.studentId || student?.id || ''
@@ -1077,51 +1100,118 @@ const handlePrintPdf = () => {
           ไม่พบรายชื่อนักศึกษาตามเงื่อนไขที่ค้นหา
         </div>
 
-        <div v-else class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3.5">
-          <button v-for="s in filteredStudents" :key="s.studentId || s.id" type="button" @click="selectStudentCard(s)"
+        <div v-else class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+          <button v-for="card in studentCardItems" :key="card.id" type="button" @click="selectStudentCard(card.student)"
             class="text-left rounded-2xl border p-4 transition-all cursor-pointer flex flex-col justify-between gap-3 group"
-            :class="(s.studentId || s.id) === selectedStudentId
-              ? 'border-indigo-400 bg-indigo-50/50 hover:border-indigo-500 hover:bg-indigo-50 shadow-xs'
-              : 'border-slate-200 bg-white hover:border-indigo-400 hover:bg-slate-50/90 hover:shadow-xs'">
-            <div class="flex items-start justify-between gap-2.5">
-              <div class="flex items-center gap-3 min-w-0">
-                <img :src="getStudentAvatar(s)" @error="(e) => { e.target.src = DEFAULT_AVATAR }"
-                  class="w-11 h-11 rounded-full object-cover border border-slate-200 bg-slate-100 shrink-0" />
-                <div class="min-w-0">
-                  <p class="font-black text-sm text-slate-900 truncate">{{ s.name || '-' }}</p>
-                  <p class="text-xs font-mono text-slate-500">{{ s.studentId || s.id }}</p>
+            :class="card.id === selectedStudentId
+              ? 'border-indigo-400 bg-indigo-50/40 hover:border-indigo-500 hover:bg-indigo-50/70 shadow-xs'
+              : 'border-slate-200 bg-white hover:border-indigo-400 hover:bg-slate-50/80 hover:shadow-xs'">
+            <div class="space-y-3">
+              <div class="flex items-start justify-between gap-2.5">
+                <div class="flex items-center gap-3 min-w-0">
+                  <img :src="getStudentAvatar(card.student)" @error="(e) => { e.target.src = DEFAULT_AVATAR }"
+                    class="w-11 h-11 rounded-full object-cover border border-slate-200 bg-slate-100 shrink-0" />
+                  <div class="min-w-0">
+                    <p class="font-black text-sm text-slate-900 truncate">{{ card.student.name || '-' }}</p>
+                    <p class="text-xs font-mono text-slate-500">{{ card.id }}</p>
+                  </div>
                 </div>
+
+                <span v-if="card.summary.aiDetected"
+                  class="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-rose-100 text-rose-700 border border-rose-200 shrink-0">
+                  พบ AI • 0/20
+                </span>
+                <span v-else-if="card.summary.graded"
+                  class="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-emerald-100 text-emerald-800 border border-emerald-200 shrink-0">
+                  {{ card.summary.finalMidterm }} / 20
+                </span>
+                <span v-else
+                  class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-600 border border-slate-200 shrink-0">
+                  ยังไม่ตรวจ
+                </span>
               </div>
 
-              <span v-if="getStudentCardSummary(s.studentId || s.id).aiDetected"
-                class="px-2 py-0.5 rounded-full text-[11px] font-extrabold bg-rose-100 text-rose-700 border border-rose-200 shrink-0">
-                พบ AI • 0/20
-              </span>
-              <span v-else-if="getStudentCardSummary(s.studentId || s.id).graded"
-                class="px-2 py-0.5 rounded-full text-[11px] font-extrabold bg-emerald-100 text-emerald-800 border border-emerald-200 shrink-0">
-                {{ getStudentCardSummary(s.studentId || s.id).finalMidterm }} / 20
-              </span>
-              <span v-else
-                class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-600 border border-slate-200 shrink-0">
-                ยังไม่ตรวจ
-              </span>
+              <!-- Thin-bordered Mini Table & Badges -->
+              <div v-if="card.summary.aiDetected"
+                class="rounded-xl border border-rose-200 bg-rose-50/75 px-3 py-2 flex items-center justify-between gap-2">
+                <span class="bg-rose-600 text-white px-2 py-0.5 rounded-full text-[10px] font-extrabold shrink-0">
+                  พบการใช้ AI
+                </span>
+                <span class="text-[11px] font-bold text-rose-800">
+                  ปรับคะแนนเป็น 0 / 20
+                </span>
+              </div>
+
+              <div v-else-if="card.summary.scoredItems.length > 0"
+                class="rounded-xl border border-slate-200/90 overflow-hidden bg-white">
+                <table class="w-full text-left border-collapse">
+                  <thead>
+                    <tr class="bg-slate-50 border-b border-slate-200/80 text-[10px] font-extrabold text-slate-500">
+                      <th class="py-1.5 px-2.5">ข้อที่</th>
+                      <th class="py-1.5 px-2 text-center">ระดับ</th>
+                      <th class="py-1.5 px-2.5 text-right">คะแนนที่ได้</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-slate-100">
+                    <tr v-for="item in card.summary.scoredItems" :key="item.id" class="hover:bg-slate-50/60">
+                      <td class="py-1.5 px-2.5">
+                        <span class="inline-block px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-800 border border-slate-200 font-extrabold text-[10px]">
+                          ข้อ {{ item.order }}
+                        </span>
+                      </td>
+                      <td class="py-1.5 px-2 text-center">
+                        <span class="inline-block px-2 py-0.5 rounded-full text-[10px] font-bold border"
+                          :class="tierBadgeStyles[item.tier]">
+                          {{ item.tierLabel }}
+                        </span>
+                      </td>
+                      <td class="py-1.5 px-2.5 text-right">
+                        <span class="inline-block px-2 py-0.5 rounded-md text-[10px] font-extrabold border"
+                          :class="item.isFull
+                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                            : 'bg-amber-50 text-amber-800 border-amber-200'">
+                          {{ item.score }} / {{ item.maxPoints }}
+                        </span>
+                      </td>
+                    </tr>
+                  </tbody>
+                  <tfoot>
+                    <tr class="bg-slate-50/90 border-t border-slate-200/80 text-[10px]">
+                      <td colspan="2" class="py-1.5 px-2.5 font-bold text-slate-600">
+                        <span>ทำทั้งหมด {{ card.summary.scoredItems.length }} ข้อ</span>
+                        <span v-if="card.summary.rawTotal > MAX_MIDTERM" class="text-amber-700 font-extrabold ml-1">
+                          • ดิบ {{ card.summary.rawTotal }}
+                        </span>
+                      </td>
+                      <td class="py-1.5 px-2.5 text-right">
+                        <span class="inline-block px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200 font-extrabold">
+                          สุทธิ {{ card.summary.finalMidterm }} / 20
+                        </span>
+                      </td>
+                    </tr>
+                  </tfoot>
+                </table>
+              </div>
+
+              <div v-else-if="card.summary.graded"
+                class="rounded-xl border border-slate-200 bg-slate-50/80 px-3 py-2 flex items-center justify-between gap-2">
+                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-200/80 text-slate-700 border border-slate-300">
+                  บันทึกคะแนนรวม
+                </span>
+                <span class="text-[11px] font-extrabold text-emerald-700">
+                  {{ card.summary.finalMidterm }} / 20 คะแนน
+                </span>
+              </div>
+
+              <div v-else
+                class="rounded-xl border border-dashed border-slate-200 bg-slate-50/70 px-3 py-3 text-center text-[11px] text-slate-400 font-medium">
+                ยังไม่มีรายการคะแนนรายข้อ
+              </div>
             </div>
 
-            <div class="space-y-2 pt-2 border-t border-slate-100 text-[11px]">
-              <p v-if="getStudentCardSummary(s.studentId || s.id).aiDetected" class="text-rose-700 font-bold truncate">
-                พบการใช้ AI (ตัด 0)
-              </p>
-              <p v-else-if="getStudentCardSummary(s.studentId || s.id).scoredText" class="text-slate-600 font-medium truncate">
-                {{ getStudentCardSummary(s.studentId || s.id).scoredText }}
-              </p>
-              <p v-else class="text-slate-400 truncate">
-                ยังไม่มีคะแนนรายข้อ
-              </p>
-
-              <div class="flex items-center justify-between font-extrabold text-indigo-600 group-hover:text-indigo-700">
-                <span>คลิกเพื่อเข้าตรวจคะแนน</span>
-                <ChevronRight class="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5" />
-              </div>
+            <div class="flex items-center justify-between pt-2 border-t border-slate-100 text-[11px] font-extrabold text-indigo-600 group-hover:text-indigo-700">
+              <span>คลิกเพื่อเข้าตรวจคะแนน</span>
+              <ChevronRight class="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5" />
             </div>
           </button>
         </div>
