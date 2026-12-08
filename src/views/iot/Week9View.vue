@@ -41,7 +41,9 @@ import {
   isStudent,
   isStudentInCourse,
   canManageCourse,
-  isTeacherUser
+  isTeacherUser,
+  getStudentAvatar,
+  DEFAULT_AVATAR
 } from '@/data/studentsStore'
 import {
   gradesStore,
@@ -120,6 +122,8 @@ const enrolledStudents = computed(() => {
 // UI State
 const selectedStudentId = ref('')
 const searchQuery = ref('')
+const studentStatusFilter = ref('all') // 'all' | 'ungraded' | 'graded'
+const teacherViewMode = ref('roster') // 'roster' | 'grading'
 const tierFilter = ref('all')
 const showOverviewModal = ref(false)
 const isLoadingData = ref(true)
@@ -139,12 +143,16 @@ const draftNote = ref('')
 const isSaving = ref(false)
 const saveStatus = ref('idle') // 'idle' | 'saved' | 'error'
 const saveErrorMsg = ref('')
+const showSaveConfirmModal = ref(false)
 
-// Filtered students for dropdown search
 const filteredStudents = computed(() => {
   const q = searchQuery.value.trim().toLowerCase()
-  if (!q) return enrolledStudents.value
   return enrolledStudents.value.filter((s) => {
+    const idStr = s.studentId || s.id
+    const graded = isStudentGraded(idStr)
+    if (studentStatusFilter.value === 'ungraded' && graded) return false
+    if (studentStatusFilter.value === 'graded' && !graded) return false
+    if (!q) return true
     const id = String(s.studentId || '').toLowerCase()
     const name = String(s.name || '').toLowerCase()
     return id.includes(q) || name.includes(q)
@@ -185,6 +193,48 @@ const isStudentGraded = (studentId) => {
 const gradedStudentsCount = computed(() => {
   return enrolledStudents.value.filter((s) => isStudentGraded(s.studentId || s.id)).length
 })
+
+const ungradedStudentsCount = computed(() => {
+  return Math.max(0, enrolledStudents.value.length - gradedStudentsCount.value)
+})
+
+const getStudentCardSummary = (studentId) => {
+  const rec = getStudentRecord(studentId)
+  const bd = rec?.assignments?.[breakdownKey]
+  const graded = isStudentGraded(studentId)
+  const aiDetected = Boolean(bd?.aiDetected)
+  const finalMidterm = rec?.midterm !== undefined ? Number(rec.midterm) : 0
+  const rawTotal = bd?.rawTotal !== undefined ? Number(bd.rawTotal) : Number(rec?.midterm || 0)
+
+  let scoredText = ''
+  if (bd?.scores && typeof bd.scores === 'object') {
+    const items = examProblems.value
+      .filter((p) => Number(bd.scores[p.id] || 0) > 0)
+      .map((p) => `ข้อ ${p.order} (${Number(bd.scores[p.id])})`)
+    scoredText = items.join(', ')
+  }
+
+  return {
+    graded,
+    aiDetected,
+    finalMidterm,
+    rawTotal,
+    scoredText
+  }
+}
+
+const selectStudentCard = (student) => {
+  const id = student?.studentId || student?.id || ''
+  if (!id) return
+  selectedStudentId.value = id
+  loadDraftForStudent(id)
+  teacherViewMode.value = 'grading'
+}
+
+const backToStudentCards = () => {
+  teacherViewMode.value = 'roster'
+  saveStatus.value = 'idle'
+}
 
 // Load draft values from store for selected student
 const loadDraftForStudent = (studentId) => {
@@ -372,6 +422,9 @@ onMounted(async () => {
       if (!isExamOpen.value || examPollTick % 3 === 0) {
         fetchExamData({ silent: true })
       }
+      if (examPollTick % 2 === 0) {
+        fetchGrades(courseId)
+      }
     }, 6000)
   }
 })
@@ -415,8 +468,21 @@ const currentNoteDisplay = computed(() => {
 })
 
 const rawTotalScore = computed(() => {
-  const sum = examProblems.value.reduce((acc, p) => acc + getProblemScore(p), 0)
-  return Math.round(sum * 10) / 10
+  if (examProblems.value.length > 0) {
+    const sum = examProblems.value.reduce((acc, p) => acc + getProblemScore(p), 0)
+    return Math.round(sum * 10) / 10
+  }
+  if (!canGrade.value && studentSavedBreakdown.value) {
+    const bd = studentSavedBreakdown.value
+    if (bd.rawTotal !== undefined && bd.rawTotal !== null && Number.isFinite(Number(bd.rawTotal))) {
+      return Math.round(Number(bd.rawTotal) * 10) / 10
+    }
+    if (bd.scores && typeof bd.scores === 'object') {
+      const sum = Object.values(bd.scores).reduce((acc, v) => acc + (Number(v) || 0), 0)
+      return Math.round(sum * 10) / 10
+    }
+  }
+  return 0
 })
 
 const cappedTotalScore = computed(() => {
@@ -425,14 +491,33 @@ const cappedTotalScore = computed(() => {
 
 const finalMidtermScore = computed(() => {
   if (isAiViolationActive.value) return 0
-  // Fallback: if student has legacy midterm score without per-problem breakdown
-  if (!canGrade.value && !studentSavedBreakdown.value) {
-    const rec = getStudentRecord(activeStudentId.value)
-    if (rec && Number(rec.midterm || 0) > 0) {
-      return Math.min(MAX_MIDTERM, Number(rec.midterm))
+  if (!canGrade.value) {
+    const bd = studentSavedBreakdown.value
+    if (bd?.finalScore !== undefined && bd?.finalScore !== null && Number.isFinite(Number(bd.finalScore))) {
+      return Math.min(MAX_MIDTERM, Math.max(0, Math.round(Number(bd.finalScore) * 10) / 10))
     }
+    if (examProblems.value.length > 0 && bd?.scores) {
+      return cappedTotalScore.value
+    }
+    const rec = getStudentRecord(activeStudentId.value)
+    if (rec && Number.isFinite(Number(rec.midterm)) && Number(rec.midterm) > 0) {
+      return Math.min(MAX_MIDTERM, Math.round(Number(rec.midterm) * 10) / 10)
+    }
+    return cappedTotalScore.value
   }
   return cappedTotalScore.value
+})
+
+const draftScoredProblemsSummary = computed(() => {
+  return examProblems.value
+    .filter((p) => Number(draftScores.value[p.id] || 0) > 0)
+    .map((p) => ({
+      id: p.id,
+      order: p.order,
+      title: p.title,
+      score: Math.min(p.points, Math.max(0, Math.round(Number(draftScores.value[p.id] || 0) * 10) / 10)),
+      maxPoints: p.points
+    }))
 })
 
 const filteredProblems = computed(() => {
@@ -491,8 +576,25 @@ const nextStudent = () => {
 }
 
 const selectStudentFromOverview = (s) => {
-  selectedStudentId.value = s.studentId || s.id
+  const id = s?.studentId || s?.id || ''
+  if (!id) return
+  selectedStudentId.value = id
+  loadDraftForStudent(id)
+  teacherViewMode.value = 'grading'
   showOverviewModal.value = false
+}
+
+const requestSaveStudentMidterm = () => {
+  const sId = selectedStudentId.value
+  if (!canGrade.value || !sId || isSaving.value) return
+  saveErrorMsg.value = ''
+  saveStatus.value = 'idle'
+  showSaveConfirmModal.value = true
+}
+
+const cancelSaveConfirmModal = () => {
+  if (isSaving.value) return
+  showSaveConfirmModal.value = false
 }
 
 const handleSaveStudentMidterm = async () => {
@@ -527,6 +629,7 @@ const handleSaveStudentMidterm = async () => {
 
   if (res.ok) {
     saveStatus.value = 'saved'
+    showSaveConfirmModal.value = false
   } else {
     saveStatus.value = 'error'
     saveErrorMsg.value = res.error || 'ไม่สามารถเชื่อมต่อฐานข้อมูลได้ (บันทึกในเครื่องแล้ว)'
@@ -704,10 +807,10 @@ const handlePrintPdf = () => {
           ข้อสอบกลางภาคปฏิบัติ: เทคโนโลยีระบบสมองกลฝังตัวและไอโอที
         </h1>
         <p class="text-slate-600 text-sm sm:text-base leading-relaxed max-w-3xl mb-6">
-          จำลองวงจรและเขียนโปรแกรมควบคุม Arduino Uno R3 บน Autodesk Tinkercad Circuits
-          ด้วย <strong>โจทย์ประยุกต์สถานการณ์จริงชุดใหม่ทั้งหมด</strong> ไม่ซ้ำกับใบงานในคาบ
-          นักศึกษาสามารถ <strong>เลือกทำโจทย์ข้อใดก็ได้ตามความถนัด</strong> จากทั้งหมด 10 ข้อ 4 ระดับความท้าทาย
-          โดยคิดคะแนนรวมสูงสุดไม่เกิน <strong>20 คะแนน</strong>
+          คำชี้แจงการสอบปฏิบัติกลางภาค: ให้นักเรียนดำเนินการออกแบบ จำลองวงจรอิเล็กทรอนิกส์ และเขียนโปรแกรมควบคุมบอร์ด
+          Arduino Uno R3 ผ่านโปรแกรม Autodesk Tinkercad Circuits โดยสามารถเลือกปฏิบัติข้อสอบได้ตามความเหมาะสมจากโจทย์ทั้งหมดจำนวน
+          10 ข้อ แบ่งเป็น 4 ระดับความยากง่าย ซึ่งเกณฑ์การประเมินผลจะคิดคะแนนรวมสูงสุดไม่เกิน <strong>20 คะแนน</strong>
+          ขอให้นักเรียนตั้งใจปฏิบัติอย่างเต็มความสามารถ และ<strong>ขอให้นักเรียนโชคดีกับการสอบ</strong>
         </p>
 
         <!-- 4 Difficulty Tiers Summary Cards -->
@@ -904,8 +1007,9 @@ const handlePrintPdf = () => {
           <div>
             <h2 class="text-lg font-black text-slate-900">ระบบตรวจและบันทึกคะแนนกลางภาค (สำหรับครูผู้สอน)</h2>
             <p class="text-xs text-slate-500">
-              เลือกนักศึกษา กรอกคะแนนรายข้อในตารางด้านล่าง แล้วกด <strong>บันทึกคะแนน</strong> ระบบจะตัดเพดานที่ 20
-              คะแนนและซิงค์ลงสมุดพกอัตโนมัติ
+              {{ teacherViewMode === 'roster'
+                ? 'คลิกที่การ์ดนักศึกษาเพื่อเข้าสู่หน้าตรวจและบันทึกคะแนนรายข้อทั้ง 10 ข้อ'
+                : 'กรอกคะแนนรายข้อในตารางด้านล่าง แล้วกด บันทึกคะแนน ระบบจะตัดเพดานที่ 20 คะแนนและซิงค์ลงสมุดพกอัตโนมัติ' }}
             </p>
           </div>
         </div>
@@ -928,101 +1032,203 @@ const handlePrintPdf = () => {
         </div>
       </div>
 
-      <!-- Student Selection & Controls Row -->
-      <div class="grid grid-cols-1 lg:grid-cols-12 gap-3 items-end">
-        <!-- Search Filter -->
-        <div class="lg:col-span-3">
-          <label class="block text-xs font-bold text-slate-600 mb-1">ค้นหารหัส / ชื่อนักศึกษา</label>
-          <div class="relative">
+      <!-- STEP 1: STUDENT CARDS GRID -->
+      <template v-if="teacherViewMode === 'roster'">
+        <!-- Search & Status Filter Toolbar -->
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div class="relative flex-1 max-w-md">
             <Search class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input v-model="searchQuery" type="text" placeholder="พิมพ์รหัสหรือชื่อ..."
-              class="w-full pl-9 pr-3 py-2 text-sm rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500" />
+            <input v-model="searchQuery" type="text" placeholder="ค้นหารหัส หรือชื่อ-นามสกุลนักศึกษา..."
+              class="w-full pl-9 pr-9 py-2 text-sm rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500" />
+            <button v-if="searchQuery" type="button" @click="searchQuery = ''"
+              class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer">
+              <X class="w-4 h-4" />
+            </button>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2 text-xs">
+            <button type="button" @click="studentStatusFilter = 'all'"
+              class="px-3 py-1.5 rounded-xl font-bold border transition-colors cursor-pointer"
+              :class="studentStatusFilter === 'all'
+                ? 'bg-slate-900 text-white border-slate-900'
+                : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'">
+              ทั้งหมด ({{ enrolledStudents.length }})
+            </button>
+            <button type="button" @click="studentStatusFilter = 'ungraded'"
+              class="px-3 py-1.5 rounded-xl font-bold border transition-colors cursor-pointer"
+              :class="studentStatusFilter === 'ungraded'
+                ? 'bg-amber-600 text-white border-amber-600'
+                : 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100'">
+              ยังไม่ตรวจ ({{ ungradedStudentsCount }})
+            </button>
+            <button type="button" @click="studentStatusFilter = 'graded'"
+              class="px-3 py-1.5 rounded-xl font-bold border transition-colors cursor-pointer"
+              :class="studentStatusFilter === 'graded'
+                ? 'bg-emerald-600 text-white border-emerald-600'
+                : 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100'">
+              ตรวจแล้ว ({{ gradedStudentsCount }})
+            </button>
           </div>
         </div>
 
-        <!-- Dropdown Selector + Prev/Next -->
-        <div class="lg:col-span-5">
-          <label class="block text-xs font-bold text-slate-600 mb-1">
-            เลือกนักศึกษาที่จะตรวจ
-            <span v-if="currentStudentIndex >= 0" class="text-indigo-600">
-              (คนที่ {{ currentStudentIndex + 1 }}/{{ enrolledStudents.length }})
-            </span>
-          </label>
-          <div class="flex items-center gap-1.5">
-            <button type="button" @click="prevStudent" :disabled="currentStudentIndex <= 0"
-              class="p-2 rounded-xl border border-slate-300 bg-slate-50 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
-              title="นักศึกษาคนก่อนหน้า">
+        <!-- Student Cards Grid -->
+        <div v-if="filteredStudents.length === 0"
+          class="rounded-2xl border border-dashed border-slate-300 bg-slate-50 py-10 text-center text-sm font-bold text-slate-500">
+          ไม่พบรายชื่อนักศึกษาตามเงื่อนไขที่ค้นหา
+        </div>
+
+        <div v-else class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3.5">
+          <button v-for="s in filteredStudents" :key="s.studentId || s.id" type="button" @click="selectStudentCard(s)"
+            class="text-left rounded-2xl border p-4 transition-all cursor-pointer flex flex-col justify-between gap-3 group"
+            :class="(s.studentId || s.id) === selectedStudentId
+              ? 'border-indigo-400 bg-indigo-50/50 hover:border-indigo-500 hover:bg-indigo-50 shadow-xs'
+              : 'border-slate-200 bg-white hover:border-indigo-400 hover:bg-slate-50/90 hover:shadow-xs'">
+            <div class="flex items-start justify-between gap-2.5">
+              <div class="flex items-center gap-3 min-w-0">
+                <img :src="getStudentAvatar(s)" @error="(e) => { e.target.src = DEFAULT_AVATAR }"
+                  class="w-11 h-11 rounded-full object-cover border border-slate-200 bg-slate-100 shrink-0" />
+                <div class="min-w-0">
+                  <p class="font-black text-sm text-slate-900 truncate">{{ s.name || '-' }}</p>
+                  <p class="text-xs font-mono text-slate-500">{{ s.studentId || s.id }}</p>
+                </div>
+              </div>
+
+              <span v-if="getStudentCardSummary(s.studentId || s.id).aiDetected"
+                class="px-2 py-0.5 rounded-full text-[11px] font-extrabold bg-rose-100 text-rose-700 border border-rose-200 shrink-0">
+                พบ AI • 0/20
+              </span>
+              <span v-else-if="getStudentCardSummary(s.studentId || s.id).graded"
+                class="px-2 py-0.5 rounded-full text-[11px] font-extrabold bg-emerald-100 text-emerald-800 border border-emerald-200 shrink-0">
+                {{ getStudentCardSummary(s.studentId || s.id).finalMidterm }} / 20
+              </span>
+              <span v-else
+                class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-600 border border-slate-200 shrink-0">
+                ยังไม่ตรวจ
+              </span>
+            </div>
+
+            <div class="space-y-2 pt-2 border-t border-slate-100 text-[11px]">
+              <p v-if="getStudentCardSummary(s.studentId || s.id).aiDetected" class="text-rose-700 font-bold truncate">
+                พบการใช้ AI (ตัด 0)
+              </p>
+              <p v-else-if="getStudentCardSummary(s.studentId || s.id).scoredText" class="text-slate-600 font-medium truncate">
+                {{ getStudentCardSummary(s.studentId || s.id).scoredText }}
+              </p>
+              <p v-else class="text-slate-400 truncate">
+                ยังไม่มีคะแนนรายข้อ
+              </p>
+
+              <div class="flex items-center justify-between font-extrabold text-indigo-600 group-hover:text-indigo-700">
+                <span>คลิกเพื่อเข้าตรวจคะแนน</span>
+                <ChevronRight class="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5" />
+              </div>
+            </div>
+          </button>
+        </div>
+      </template>
+
+      <!-- STEP 2: SELECTED STUDENT HEADER BAR (Above the 10-Problem Table) -->
+      <div v-else-if="activeStudentObj" class="rounded-2xl bg-slate-50 border border-indigo-200 p-4 sm:p-5 space-y-3.5">
+        <div class="flex flex-col xl:flex-row xl:items-center justify-between gap-3 pb-3 border-b border-slate-200">
+          <div class="flex flex-wrap items-center gap-3 min-w-0">
+            <button type="button" @click="backToStudentCards"
+              class="px-3.5 py-2 rounded-xl text-xs font-extrabold bg-white hover:bg-slate-100 text-slate-800 border border-slate-300 shadow-2xs inline-flex items-center gap-1.5 cursor-pointer transition-colors shrink-0">
               <ChevronLeft class="w-4 h-4 text-slate-700" />
+              <span>กลับไปเลือกการ์ดนักศึกษา</span>
             </button>
 
-            <select v-model="selectedStudentId"
-              class="flex-1 px-3 py-2 text-sm font-bold rounded-xl border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
-              <option v-if="filteredStudents.length === 0" value="">ไม่พบรายชื่อนักศึกษา</option>
-              <option v-for="s in filteredStudents" :key="s.studentId || s.id" :value="s.studentId || s.id">
-                {{ s.studentId }} - {{ s.name }} ({{ isStudentGraded(s.studentId || s.id) ? `บันทึกแล้ว
-                ${getStudentRecord(s.studentId || s.id)?.midterm ?? 0}/20` : 'ยังไม่กรอกคะแนน' }})
-              </option>
-            </select>
+            <div class="flex items-center gap-2.5 min-w-0">
+              <img :src="getStudentAvatar(activeStudentObj)" @error="(e) => { e.target.src = DEFAULT_AVATAR }"
+                class="w-11 h-11 rounded-full object-cover border-2 border-indigo-300 bg-white shrink-0" />
+              <div class="min-w-0">
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="text-xs font-bold text-indigo-700">กำลังตรวจ</span>
+                  <span v-if="currentStudentIndex >= 0" class="text-[11px] font-bold text-slate-500">
+                    (คนที่ {{ currentStudentIndex + 1 }} / {{ enrolledStudents.length }})
+                  </span>
+                </div>
+                <h3 class="text-sm sm:text-base font-black text-slate-900 truncate">
+                  {{ activeStudentObj.studentId || selectedStudentId }} • {{ activeStudentObj.name }}
+                </h3>
+              </div>
+            </div>
 
-            <button type="button" @click="nextStudent"
-              :disabled="currentStudentIndex < 0 || currentStudentIndex >= enrolledStudents.length - 1"
-              class="p-2 rounded-xl border border-slate-300 bg-slate-50 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
-              title="นักศึกษาคนถัดไป">
-              <ChevronRight class="w-4 h-4 text-slate-700" />
+            <div class="flex items-center gap-1 shrink-0">
+              <button type="button" @click="prevStudent" :disabled="currentStudentIndex <= 0"
+                class="p-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                title="นักศึกษาคนก่อนหน้า">
+                <ChevronLeft class="w-4 h-4 text-slate-700" />
+              </button>
+              <button type="button" @click="nextStudent"
+                :disabled="currentStudentIndex < 0 || currentStudentIndex >= enrolledStudents.length - 1"
+                class="p-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                title="นักศึกษาคนถัดไป">
+                <ChevronRight class="w-4 h-4 text-slate-700" />
+              </button>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <div class="px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-xs flex items-center gap-2">
+              <span class="font-bold text-slate-500">คะแนนสุทธิ:</span>
+              <span class="text-sm font-black" :class="draftAiDetected ? 'text-rose-600' : 'text-emerald-700'">
+                {{ finalMidtermScore }} / 20
+              </span>
+              <span v-if="!draftAiDetected && rawTotalScore > MAX_MIDTERM" class="text-[11px] font-bold text-amber-700">
+                (ดิบ {{ rawTotalScore }})
+              </span>
+            </div>
+
+            <button type="button" @click="toggleAiViolation"
+              class="px-3 py-2 rounded-xl text-xs font-extrabold border transition-all inline-flex items-center gap-1.5 cursor-pointer"
+              :class="draftAiDetected
+                ? 'bg-rose-600 text-white border-rose-700 shadow-sm'
+                : 'bg-rose-50 text-rose-700 border-rose-300 hover:bg-rose-100'">
+              <ShieldAlert class="w-4 h-4" />
+              <span>{{ draftAiDetected ? 'พบการใช้ AI (ตัด 0 แล้ว)' : 'พบการใช้ AI: ตัด 0 ทันที' }}</span>
+            </button>
+
+            <button type="button" @click="resetDraftScores"
+              class="px-3 py-2 rounded-xl text-xs font-bold border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 inline-flex items-center gap-1 cursor-pointer"
+              title="ล้างคะแนนที่กรอกในหน้านี้">
+              <RotateCcw class="w-3.5 h-3.5" />
+              <span>ล้างค่า</span>
+            </button>
+
+            <button type="button" @click="requestSaveStudentMidterm" :disabled="!selectedStudentId || isSaving"
+              class="px-4 py-2 rounded-xl text-xs font-extrabold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm disabled:opacity-50 inline-flex items-center gap-1.5 cursor-pointer">
+              <Check class="w-4 h-4" />
+              <span>{{ isSaving ? 'กำลังบันทึก...' : 'บันทึกคะแนน' }}</span>
             </button>
           </div>
         </div>
 
-        <!-- Anti-AI Toggle & Save Actions -->
-        <div class="lg:col-span-4 flex flex-wrap items-center justify-start lg:justify-end gap-2">
-          <button type="button" @click="toggleAiViolation"
-            class="px-3 py-2 rounded-xl text-xs font-extrabold border transition-all inline-flex items-center gap-1.5 cursor-pointer"
-            :class="draftAiDetected
-              ? 'bg-rose-600 text-white border-rose-700 shadow-sm'
-              : 'bg-rose-50 text-rose-700 border-rose-300 hover:bg-rose-100'">
-            <ShieldAlert class="w-4 h-4" />
-            <span>{{ draftAiDetected ? 'พบการใช้ AI (ตัด 0 แล้ว)' : 'พบการใช้ AI: ตัด 0 ทันที' }}</span>
-          </button>
+        <!-- Note Input & Live Save Feedback -->
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div class="flex-1 max-w-xl">
+            <input v-model="draftNote" type="text" placeholder="หมายเหตุถึงนักศึกษา (ถ้ามี) เช่น ทำข้อ 7 และข้อ 9 ครบสมบูรณ์..."
+              class="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          </div>
 
-          <button type="button" @click="resetDraftScores"
-            class="px-3 py-2 rounded-xl text-xs font-bold border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 inline-flex items-center gap-1 cursor-pointer"
-            title="ล้างคะแนนที่กรอกในหน้านี้">
-            <RotateCcw class="w-3.5 h-3.5" />
-            <span>ล้างค่า</span>
-          </button>
-
-          <button type="button" @click="handleSaveStudentMidterm" :disabled="!selectedStudentId || isSaving"
-            class="px-4 py-2 rounded-xl text-xs font-extrabold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm disabled:opacity-50 inline-flex items-center gap-1.5 cursor-pointer">
-            <Check class="w-4 h-4" />
-            <span>{{ isSaving ? 'กำลังบันทึก...' : 'บันทึกคะแนน' }}</span>
-          </button>
-        </div>
-      </div>
-
-      <!-- Current Student Live Summary & Save Feedback -->
-      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-2 text-xs">
-        <div v-if="activeStudentObj" class="flex flex-wrap items-center gap-2 text-slate-700">
-          <span class="font-bold">กำลังตรวจ:</span>
-          <span class="px-2.5 py-1 rounded-lg bg-slate-100 font-bold text-slate-900">
-            {{ activeStudentObj.studentId }} • {{ activeStudentObj.name }}
-          </span>
-          <span v-if="draftAiDetected"
-            class="px-2.5 py-1 rounded-lg bg-rose-100 text-rose-800 font-extrabold border border-rose-300">
-            สถานะ: ตัดคะแนนเป็น 0 เนื่องจากพบการใช้ AI
-          </span>
-          <span v-else-if="rawTotalScore > MAX_MIDTERM"
-            class="px-2.5 py-1 rounded-lg bg-amber-100 text-amber-900 font-bold border border-amber-300">
-            รวมดิบ {{ rawTotalScore }} คะแนน -> ปัดเพดานเหลือ {{ finalMidtermScore }} / 20 คะแนน
-          </span>
-        </div>
-
-        <div v-if="saveStatus === 'saved'" class="inline-flex items-center gap-1.5 text-emerald-700 font-bold">
-          <CheckCircle2 class="w-4 h-4 text-emerald-600" />
-          <span>บันทึกคะแนนกลางภาคของ {{ activeStudentObj?.name }} เรียบร้อยแล้ว</span>
-        </div>
-        <div v-else-if="saveStatus === 'error'" class="inline-flex items-center gap-1.5 text-rose-700 font-bold">
-          <AlertTriangle class="w-4 h-4 text-rose-600" />
-          <span>{{ saveErrorMsg }}</span>
+          <div v-if="saveStatus === 'saved'" class="flex flex-wrap items-center gap-2 text-xs">
+            <div class="inline-flex items-center gap-1.5 text-emerald-700 font-bold">
+              <CheckCircle2 class="w-4 h-4 text-emerald-600" />
+              <span>บันทึกคะแนนกลางภาคของ {{ activeStudentObj?.name }} เรียบร้อยแล้ว</span>
+            </div>
+            <button type="button" @click="backToStudentCards"
+              class="px-2.5 py-1 rounded-lg font-bold bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 cursor-pointer">
+              กลับไปหน้ารวมการ์ด
+            </button>
+            <button v-if="currentStudentIndex >= 0 && currentStudentIndex < enrolledStudents.length - 1"
+              type="button" @click="nextStudent"
+              class="px-2.5 py-1 rounded-lg font-bold bg-indigo-600 hover:bg-indigo-700 text-white cursor-pointer">
+              ตรวจคนถัดไป
+            </button>
+          </div>
+          <div v-else-if="saveStatus === 'error'" class="inline-flex items-center gap-1.5 text-xs text-rose-700 font-bold">
+            <AlertTriangle class="w-4 h-4 text-rose-600" />
+            <span>{{ saveErrorMsg }}</span>
+          </div>
         </div>
       </div>
     </div>
@@ -1040,13 +1246,26 @@ const handlePrintPdf = () => {
         </div>
         <div>
           <p class="text-xs font-bold text-slate-500">ผลคะแนนสอบกลางภาคของคุณ (อ่านอย่างเดียว)</p>
-          <h3 class="text-base sm:text-lg font-black text-slate-900">
-            {{ authUser?.studentId }} • {{ authUser?.name }}
-          </h3>
+          <div class="flex flex-wrap items-center gap-2">
+            <h3 class="text-base sm:text-lg font-black text-slate-900">
+              {{ authUser?.studentId }} • {{ authUser?.name }}
+            </h3>
+            <span v-if="isStudentGraded(activeStudentId)"
+              class="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-emerald-50 text-emerald-700 border border-emerald-200">
+              ประกาศผลคะแนนแล้ว
+            </span>
+            <span v-else
+              class="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-slate-100 text-slate-600 border border-slate-200">
+              รอครูบันทึกคะแนน
+            </span>
+          </div>
           <p v-if="isAiViolationActive" class="text-xs font-bold text-rose-700 mt-0.5">
             ถูกตัดคะแนนเป็น 0 คะแนน เนื่องจากตรวจพบการใช้ AI ในการทำข้อสอบ
           </p>
-          <p v-else-if="currentNoteDisplay" class="text-xs text-slate-600 mt-0.5">
+          <p v-else-if="isStudentGraded(activeStudentId) && rawTotalScore > MAX_MIDTERM" class="text-xs text-amber-800 font-semibold mt-0.5">
+            คะแนนรวมดิบ {{ rawTotalScore }} คะแนน (ปรับตามเกณฑ์เต็ม 20 คะแนน)
+          </p>
+          <p v-if="!isAiViolationActive && currentNoteDisplay" class="text-xs text-slate-600 mt-0.5">
             หมายเหตุจากผู้สอน: {{ currentNoteDisplay }}
           </p>
         </div>
@@ -1124,7 +1343,7 @@ const handlePrintPdf = () => {
       </div>
     </div>
 
-    <template v-else-if="examProblems.length > 0">
+    <template v-else-if="examProblems.length > 0 && (!canGrade || teacherViewMode === 'grading')">
       <!-- =================================================================== -->
       <!-- FILTER PILLS                                                        -->
       <!-- =================================================================== -->
@@ -1286,11 +1505,16 @@ const handlePrintPdf = () => {
                     </p>
 
                     <!-- Teacher Note & Bottom Save Button -->
-                    <div v-if="canGrade" class="flex flex-col sm:flex-row sm:items-center gap-2 pt-2">
+                    <div v-if="canGrade" class="flex flex-wrap items-center gap-2 pt-2">
                       <input v-model="draftNote" type="text"
                         placeholder="หมายเหตุเพิ่มเติมถึงนักศึกษา (ถ้ามี เช่น โค้ดครบ / จับได้ใช้ AI)..."
-                        class="flex-1 px-3 py-2 text-xs rounded-xl border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500" />
-                      <button type="button" @click="handleSaveStudentMidterm" :disabled="!selectedStudentId || isSaving"
+                        class="flex-1 min-w-[200px] px-3 py-2 text-xs rounded-xl border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+                      <button type="button" @click="backToStudentCards"
+                        class="px-3.5 py-2 rounded-xl text-xs font-bold bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 inline-flex items-center gap-1 cursor-pointer shrink-0">
+                        <ChevronLeft class="w-3.5 h-3.5" />
+                        <span>กลับไปเลือกการ์ดนักศึกษา</span>
+                      </button>
+                      <button type="button" @click="requestSaveStudentMidterm" :disabled="!selectedStudentId || isSaving"
                         class="px-4 py-2 rounded-xl text-xs font-extrabold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm disabled:opacity-50 inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0">
                         <Check class="w-4 h-4" />
                         <span>{{ isSaving ? 'กำลังบันทึก...' : 'บันทึกคะแนนลงระบบ' }}</span>
@@ -1765,6 +1989,105 @@ const handlePrintPdf = () => {
               <Lock v-else class="w-4 h-4" />
               <span v-if="pendingExamOpenState">{{ isTogglingExam ? 'กำลังเปิดข้อสอบ...' : 'ยืนยันเปิดข้อสอบ' }}</span>
               <span v-else>{{ isTogglingExam ? 'กำลังปิดข้อสอบ...' : 'ยืนยันปิดข้อสอบ' }}</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </Teleport>
+
+    <!-- =================================================================== -->
+    <!-- SAVE SCORE CONFIRMATION MODAL (Teacher Only)                        -->
+    <!-- =================================================================== -->
+    <Teleport to="body">
+      <div v-if="showSaveConfirmModal && canGrade" @keydown.esc="cancelSaveConfirmModal"
+        class="fixed inset-0 z-[120] flex items-center justify-center p-4">
+        <div class="fixed inset-0 bg-slate-950/60 backdrop-blur-xs" @click="cancelSaveConfirmModal"></div>
+
+        <div class="relative z-10 w-full max-w-md bg-white rounded-3xl shadow-2xl border border-slate-200 overflow-hidden">
+          <div class="h-1.5 w-full" :class="draftAiDetected ? 'bg-rose-500' : 'bg-emerald-500'"></div>
+
+          <div class="px-6 py-4 bg-slate-900 text-white flex items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+              <div class="w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 shadow-sm"
+                :class="draftAiDetected ? 'bg-rose-500 text-white' : 'bg-emerald-500 text-slate-950'">
+                <ShieldAlert v-if="draftAiDetected" class="w-5 h-5" />
+                <CheckCircle2 v-else class="w-5 h-5" />
+              </div>
+              <div>
+                <h3 class="text-base font-black text-white">ยืนยันการบันทึกคะแนนสอบกลางภาค</h3>
+                <p class="text-xs text-slate-300">รายวิชา 21901-2007 • ปวช.3/2</p>
+              </div>
+            </div>
+
+            <button type="button" @click="cancelSaveConfirmModal" :disabled="isSaving"
+              class="p-1.5 rounded-full hover:bg-slate-700 text-slate-300 hover:text-white disabled:opacity-40 cursor-pointer">
+              <X class="w-5 h-5" />
+            </button>
+          </div>
+
+          <div class="p-6 space-y-4">
+            <div class="rounded-2xl bg-slate-50 border border-slate-200 px-4 py-3">
+              <span class="block text-[11px] font-bold text-slate-500">นักศึกษาที่กำลังบันทึกคะแนน</span>
+              <span class="text-sm sm:text-base font-black text-slate-900">
+                {{ activeStudentObj?.studentId || selectedStudentId }} • {{ activeStudentObj?.name || '-' }}
+              </span>
+            </div>
+
+            <div v-if="draftAiDetected"
+              class="rounded-2xl border border-rose-200 bg-rose-50 p-4 text-xs sm:text-sm text-rose-900 space-y-1">
+              <p class="font-extrabold">ตรวจพบการใช้ AI — ปรับคะแนนกลางภาคเป็น 0 / 20 คะแนน</p>
+              <p class="text-rose-800">ระบบจะบันทึกสถานะทุจริตการใช้ AI และตั้งคะแนนกลางภาคของนักศึกษาเป็น 0 คะแนน</p>
+            </div>
+
+            <div v-else class="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 space-y-3">
+              <div class="flex items-center justify-between gap-2 pb-2 border-b border-emerald-200/80">
+                <div>
+                  <span class="block text-[11px] font-bold text-emerald-800">คะแนนสุทธิที่จะบันทึก</span>
+                  <span class="text-2xl font-black text-emerald-700">{{ finalMidtermScore }} <span class="text-sm font-bold text-emerald-800">/ 20 คะแนน</span></span>
+                </div>
+                <div class="text-right">
+                  <span class="block text-[11px] font-bold text-slate-500">คะแนนรวมดิบ</span>
+                  <span class="text-sm font-extrabold text-slate-800">{{ rawTotalScore }} คะแนน</span>
+                </div>
+              </div>
+
+              <div v-if="draftScoredProblemsSummary.length > 0" class="space-y-1.5">
+                <p class="text-xs font-extrabold text-slate-700">รายการข้อที่ได้รับคะแนน:</p>
+                <ul class="space-y-1 text-xs text-slate-700 max-h-40 overflow-y-auto pr-1">
+                  <li v-for="item in draftScoredProblemsSummary" :key="item.id"
+                    class="flex items-center justify-between gap-2 bg-white/80 rounded-lg px-2.5 py-1.5 border border-emerald-100">
+                    <span class="truncate font-semibold">ข้อที่ {{ item.order }}: {{ item.title }}</span>
+                    <span class="font-black text-emerald-700 shrink-0">{{ item.score }} / {{ item.maxPoints }}</span>
+                  </li>
+                </ul>
+              </div>
+              <p v-else class="text-xs font-bold text-amber-800">
+                ยังไม่ได้กรอกคะแนนรายข้อ (จะบันทึกเป็น 0 / 20 คะแนน)
+              </p>
+            </div>
+
+            <div v-if="draftNote.trim()"
+              class="rounded-xl bg-slate-50 border border-slate-200 px-3.5 py-2.5 text-xs text-slate-700">
+              <span class="font-bold text-slate-900">หมายเหตุถึงนักศึกษา:</span> {{ draftNote.trim() }}
+            </div>
+
+            <div v-if="saveStatus === 'error' && saveErrorMsg"
+              class="bg-rose-50 border border-rose-200 text-rose-700 rounded-xl px-3.5 py-2.5 text-xs font-bold flex items-center gap-2">
+              <AlertTriangle class="w-4 h-4 shrink-0 text-rose-600" />
+              <span>{{ saveErrorMsg }}</span>
+            </div>
+          </div>
+
+          <div class="px-6 py-4 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2.5">
+            <button type="button" @click="cancelSaveConfirmModal" :disabled="isSaving"
+              class="px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 disabled:opacity-40 cursor-pointer transition-colors">
+              ยกเลิก
+            </button>
+            <button type="button" @click="handleSaveStudentMidterm" :disabled="isSaving"
+              class="px-4 py-2 rounded-xl text-xs sm:text-sm font-extrabold text-white shadow-sm disabled:opacity-50 inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+              :class="draftAiDetected ? 'bg-rose-600 hover:bg-rose-700' : 'bg-emerald-600 hover:bg-emerald-700'">
+              <Check class="w-4 h-4" />
+              <span>{{ isSaving ? 'กำลังบันทึก...' : 'ยืนยันบันทึกคะแนน' }}</span>
             </button>
           </div>
         </div>

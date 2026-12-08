@@ -146,6 +146,7 @@ const draftNote = ref('')
 const isSavingGrade = ref(false)
 const saveStatus = ref('idle')
 const saveErrorMsg = ref('')
+const showSaveConfirmModal = ref(false)
 
 const filteredStudents = computed(() => {
   const q = searchQuery.value.trim().toLowerCase()
@@ -292,6 +293,19 @@ const nextStudent = () => {
   }
 }
 
+const requestSaveStudentScore = () => {
+  const sId = selectedStudentId.value
+  if (!canGrade.value || !sId || isSavingGrade.value) return
+  saveErrorMsg.value = ''
+  saveStatus.value = 'idle'
+  showSaveConfirmModal.value = true
+}
+
+const cancelSaveConfirmModal = () => {
+  if (isSavingGrade.value) return
+  showSaveConfirmModal.value = false
+}
+
 const handleSaveStudentScore = async () => {
   const sId = selectedStudentId.value
   if (!canGrade.value || !sId) return
@@ -319,6 +333,7 @@ const handleSaveStudentScore = async () => {
 
   if (res.ok) {
     saveStatus.value = 'saved'
+    showSaveConfirmModal.value = false
   } else {
     saveStatus.value = 'error'
     saveErrorMsg.value = res.error || 'ไม่สามารถเชื่อมต่อฐานข้อมูลได้ (บันทึกในเครื่องแล้ว)'
@@ -823,6 +838,9 @@ onMounted(async () => {
       if (!isReviewOpen.value || pollTick % 3 === 0) {
         fetchReviewData({ silent: true })
       }
+      if (pollTick % 2 === 0) {
+        fetchGrades(props.courseId)
+      }
     }, 6000)
   }
   if (typeof window !== 'undefined') {
@@ -1216,7 +1234,7 @@ onUnmounted(() => {
                 <RotateCcw class="w-3.5 h-3.5" />
                 <span>ล้างค่า</span>
               </button>
-              <button type="button" @click="handleSaveStudentScore" :disabled="!selectedStudentId || isSavingGrade"
+              <button type="button" @click="requestSaveStudentScore" :disabled="!selectedStudentId || isSavingGrade"
                 class="px-4 py-2 rounded-xl text-xs font-extrabold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm disabled:opacity-50 inline-flex items-center gap-1.5 cursor-pointer">
                 <Check class="w-4 h-4" />
                 <span>{{ isSavingGrade ? 'กำลังบันทึก...' : 'บันทึกคะแนนลงระบบ' }}</span>
@@ -2214,6 +2232,89 @@ onUnmounted(() => {
                 <span>ออกเอกสาร PDF</span>
               </button>
             </div>
+          </div>
+        </div>
+      </div>
+    </Teleport>
+
+    <!-- =================================================================== -->
+    <!-- SAVE SCORE CONFIRMATION MODAL (Teacher Only)                        -->
+    <!-- =================================================================== -->
+    <Teleport to="body">
+      <div v-if="showSaveConfirmModal && canGrade" @keydown.esc="cancelSaveConfirmModal"
+        class="fixed inset-0 z-[120] flex items-center justify-center p-4">
+        <div class="fixed inset-0 bg-slate-950/60 backdrop-blur-xs" @click="cancelSaveConfirmModal"></div>
+
+        <div class="relative z-10 w-full max-w-md bg-white rounded-3xl shadow-2xl border border-slate-200 overflow-hidden">
+          <div class="h-1.5 w-full bg-emerald-500"></div>
+
+          <div class="px-6 py-4 bg-slate-900 text-white flex items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+              <div class="w-10 h-10 rounded-2xl bg-emerald-500 text-slate-950 flex items-center justify-center shrink-0 shadow-sm">
+                <CheckCircle2 class="w-5 h-5" />
+              </div>
+              <div>
+                <h3 class="text-base font-black text-white">ยืนยันการบันทึกคะแนนสอบกลางภาค</h3>
+                <p class="text-xs text-slate-300">{{ courseMeta.courseCode }} • {{ courseMeta.classroom }}</p>
+              </div>
+            </div>
+
+            <button type="button" @click="cancelSaveConfirmModal" :disabled="isSavingGrade"
+              class="p-1.5 rounded-full hover:bg-slate-700 text-slate-300 hover:text-white disabled:opacity-40 cursor-pointer">
+              <X class="w-5 h-5" />
+            </button>
+          </div>
+
+          <div class="p-6 space-y-4">
+            <div class="rounded-2xl bg-slate-50 border border-slate-200 px-4 py-3">
+              <span class="block text-[11px] font-bold text-slate-500">นักศึกษาที่กำลังบันทึกคะแนน</span>
+              <span class="text-sm sm:text-base font-black text-slate-900">
+                {{ activeStudentObj?.studentId || selectedStudentId }} • {{ activeStudentObj?.name || '-' }}
+              </span>
+            </div>
+
+            <div class="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 space-y-3">
+              <div class="grid grid-cols-2 gap-2.5 text-xs">
+                <div class="bg-white rounded-xl border border-emerald-100 p-2.5">
+                  <span class="block text-[11px] font-bold text-slate-500">คะแนนตอนที่ 1</span>
+                  <span class="text-base font-black text-indigo-700">{{ clampScore20(draftPart1) }} / 20</span>
+                </div>
+                <div class="bg-white rounded-xl border border-emerald-100 p-2.5">
+                  <span class="block text-[11px] font-bold text-slate-500">คะแนนตอนที่ 2</span>
+                  <span class="text-base font-black text-indigo-700">{{ clampScore20(draftPart2) }} / 20</span>
+                </div>
+              </div>
+
+              <div class="flex items-center justify-between pt-2 border-t border-emerald-200/80">
+                <span class="text-xs font-extrabold text-emerald-900">คะแนนสุทธิกลางภาคที่จะบันทึก</span>
+                <span class="text-2xl font-black text-emerald-700">
+                  {{ effectiveDraftNet }} <span class="text-sm font-bold text-emerald-800">/ 20 คะแนน</span>
+                </span>
+              </div>
+            </div>
+
+            <div v-if="draftNote.trim()"
+              class="rounded-xl bg-slate-50 border border-slate-200 px-3.5 py-2.5 text-xs text-slate-700">
+              <span class="font-bold text-slate-900">หมายเหตุถึงนักศึกษา:</span> {{ draftNote.trim() }}
+            </div>
+
+            <div v-if="saveStatus === 'error' && saveErrorMsg"
+              class="bg-rose-50 border border-rose-200 text-rose-700 rounded-xl px-3.5 py-2.5 text-xs font-bold flex items-center gap-2">
+              <AlertTriangle class="w-4 h-4 shrink-0 text-rose-600" />
+              <span>{{ saveErrorMsg }}</span>
+            </div>
+          </div>
+
+          <div class="px-6 py-4 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2.5">
+            <button type="button" @click="cancelSaveConfirmModal" :disabled="isSavingGrade"
+              class="px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 disabled:opacity-40 cursor-pointer transition-colors">
+              ยกเลิก
+            </button>
+            <button type="button" @click="handleSaveStudentScore" :disabled="isSavingGrade"
+              class="px-4 py-2 rounded-xl text-xs sm:text-sm font-extrabold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm disabled:opacity-50 inline-flex items-center gap-1.5 cursor-pointer transition-colors">
+              <Check class="w-4 h-4" />
+              <span>{{ isSavingGrade ? 'กำลังบันทึก...' : 'ยืนยันบันทึกคะแนน' }}</span>
+            </button>
           </div>
         </div>
       </div>

@@ -466,7 +466,7 @@ fetchAssignmentSettings();
 // --- API Sync Functions ---
 export const fetchGrades = async (courseId) => {
   try {
-    const res = await fetch(`${API_BASE_URL}/grades/${courseId}`);
+    const res = await fetch(`${API_BASE_URL}/grades/${courseId}?_t=${Date.now()}`);
     if (res.ok) {
       const data = await res.json();
       data.forEach((g) => {
@@ -1105,34 +1105,53 @@ export const saveMidtermBreakdown = async (
   finalMidtermScore,
 ) => {
   const gradeKey = `${courseId}_${studentId}`;
-  if (!gradesStore.value[gradeKey]) {
-    gradesStore.value[gradeKey] = {
-      responsibility: 10,
-      assignments: {},
-      midterm: 0,
-      final: 0,
-    };
-  }
-  if (!gradesStore.value[gradeKey].assignments || typeof gradesStore.value[gradeKey].assignments !== "object") {
-    gradesStore.value[gradeKey].assignments = {};
-  }
+  const prev = gradesStore.value[gradeKey] || {
+    responsibility: 10,
+    assignments: {},
+    midterm: 0,
+    final: 0,
+  };
+  const prevAssignments =
+    prev.assignments && typeof prev.assignments === "object"
+      ? prev.assignments
+      : {};
 
   const clampedMidterm = Math.min(
     20,
     Math.max(0, Math.round(Number(finalMidtermScore || 0) * 10) / 10),
   );
 
-  gradesStore.value[gradeKey].assignments[breakdownKey] = breakdownData;
-  gradesStore.value[gradeKey].midterm = clampedMidterm;
+  const nextRecord = {
+    ...prev,
+    assignments: {
+      ...prevAssignments,
+      [breakdownKey]: breakdownData,
+    },
+    midterm: clampedMidterm,
+  };
+
+  gradesStore.value[gradeKey] = nextRecord;
 
   try {
     const res = await fetch(`${API_BASE_URL}/grades/${courseId}/${studentId}`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(gradesStore.value[gradeKey]),
+      body: JSON.stringify(nextRecord),
     });
     if (!res.ok) {
       return { ok: false, error: `HTTP ${res.status}` };
+    }
+    const saved = await res.json().catch(() => null);
+    if (saved && typeof saved === "object" && saved.studentId) {
+      gradesStore.value[gradeKey] = {
+        responsibility: saved.responsibility ?? nextRecord.responsibility,
+        assignments:
+          saved.assignments && typeof saved.assignments === "object"
+            ? saved.assignments
+            : nextRecord.assignments,
+        midterm: saved.midterm ?? nextRecord.midterm,
+        final: saved.final ?? nextRecord.final,
+      };
     }
     return { ok: true };
   } catch (e) {
